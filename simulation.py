@@ -285,24 +285,6 @@ def stepSimulation(agents, time, settings):
 
         if nearbyAvoiders > 0 and subject.shunned >= noticeAfter:
             subject.becomeSubjectCorrector(-1, -1, time)
-        nearbyAvoiders = []
-
-        for agent in agents:
-            if not agent.avoiding:
-                continue
-
-            dx = agent.x - subject.x
-            dy = agent.y - subject.y
-            distanceSquared = dx * dx + dy * dy
-
-            if distanceSquared < (avoidRadius + 2) ** 2:
-                nearbyAvoiders.append(agent)
-
-        subject.shunned += len(nearbyAvoiders)
-
-        # - notice builds across steps from nearby avoiders
-        if nearbyAvoiders and subject.shunned >= settings.get("noticeAfter", 20):
-            subject.becomeSubjectCorrector(-1, -1, time)
 
     moveAgents(
         agents,

@@ -4,6 +4,7 @@ import textwrap
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 from movement import GROUP_NAMES
 
@@ -15,6 +16,11 @@ GROUP_COLOURS = ["#f4a261", "#4361ee", "#9d4edd", "#8d6e63"]
 
 def plotCurve(counts, name, rumour):
     """Plot how many agents are in each state"""
+    counts = np.asarray(counts)
+
+    if counts.size == 0:
+        return
+
     plt.figure()
 
     for state in range(4):

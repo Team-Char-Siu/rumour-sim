@@ -1,7 +1,10 @@
 """Command line entry point"""
 import argparse
+import json
 import math
+import os
 import time
+import webbrowser
 from pathlib import Path
 
 
@@ -155,6 +158,158 @@ def buildAgents(n, seed, settings):
     )
 
 
+def showResults():
+    """Open a slideshow of the saved plots"""
+    results = Path("results")
+    results.mkdir(parents=True, exist_ok=True)
+    images = sorted(results.glob("*.png"))
+
+    if not images:
+        print("No result images to show.")
+        return
+
+    imageNames = json.dumps([image.name for image in images])
+
+    page = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation results</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f4f4; color: #222;
+       font: 16px Arial, sans-serif; }
+header { max-width: 1100px; margin: auto; padding: 1rem; }
+header h1 { margin: 0 0 .3rem; font-size: 1.4rem; }
+header p { margin: 0; color: #666; }
+.gallery { max-width: 1100px; margin: auto; padding: 0 1rem 2rem;
+           display: grid; grid-template-columns: repeat(auto-fill,
+           minmax(min(100%, 260px), 1fr)); gap: 1rem; }
+.thumbnail { min-width: 0; padding: 0; border: 1px solid #ddd;
+             background: white; color: inherit; text-align: left;
+             cursor: pointer; }
+.frame { display: grid; place-items: center; width: 100%;
+         aspect-ratio: 4 / 3; background: white; overflow: hidden; }
+.frame img { display: block; width: 100%; height: 100%;
+             object-fit: contain; }
+.caption { display: block; padding: .65rem .75rem; }
+.viewer { position: fixed; inset: 0; z-index: 2; padding: .75rem;
+          display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
+          grid-template-rows: 2.75rem minmax(0, 1fr) 2.5rem;
+          gap: .4rem; background: rgba(15, 15, 15, .97); color: white; }
+.viewer[hidden] { display: none; }
+.viewer button { border: 0; background: none; color: inherit;
+                 font-size: 2rem; cursor: pointer; }
+.close { grid-column: 3; grid-row: 1; justify-self: end; }
+.previous { grid-column: 1; grid-row: 2; }
+.next { grid-column: 3; grid-row: 2; }
+.large-image { grid-column: 2; grid-row: 2; width: 100%; height: 100%;
+               min-width: 0; min-height: 0; object-fit: contain;
+               background: white; }
+.viewer-caption { grid-column: 1 / 4; grid-row: 3; align-self: center;
+                  text-align: center; color: #ddd; }
+@media (max-width: 520px) {
+    .viewer { padding: .4rem; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; }
+    .viewer button { font-size: 1.5rem; }
+}
+</style>
+<header><h1>Results</h1><p id="count"></p></header>
+<main id="gallery" class="gallery"></main>
+<div id="viewer" class="viewer" role="dialog" aria-modal="true"
+     aria-label="Image preview" hidden>
+    <button id="close" class="close" aria-label="Close">&#215;</button>
+    <button id="previous" class="previous" aria-label="Previous image">&#8592;</button>
+    <img id="large-image" class="large-image" alt="">
+    <button id="next" class="next" aria-label="Next image">&#8594;</button>
+    <div id="viewer-caption" class="viewer-caption"></div>
+</div>
+<script>
+const images = {{images}};
+const gallery = document.getElementById("gallery");
+const viewer = document.getElementById("viewer");
+let selected = 0;
+let lastThumbnail;
+
+function imageTitle(name) {
+    return name.replace(/_/g, " ").replace(/\\.png$/i, "");
+}
+
+function showImage() {
+    const name = images[selected];
+    const image = document.getElementById("large-image");
+    image.src = encodeURI(name);
+    image.alt = imageTitle(name);
+    document.getElementById("viewer-caption").textContent =
+        imageTitle(name) + " · " + (selected + 1) + " / " + images.length;
+}
+
+function openImage(index, thumbnail) {
+    selected = index;
+    lastThumbnail = thumbnail;
+    showImage();
+    viewer.hidden = false;
+    document.getElementById("close").focus();
+}
+
+function moveImage(step) {
+    selected = (selected + step + images.length) % images.length;
+    showImage();
+}
+
+images.forEach((name, index) => {
+    const thumbnail = document.createElement("button");
+    thumbnail.className = "thumbnail";
+    thumbnail.setAttribute("aria-label", "Open " + imageTitle(name));
+
+    const frame = document.createElement("span");
+    frame.className = "frame";
+    const image = document.createElement("img");
+    image.src = encodeURI(name);
+    image.alt = imageTitle(name);
+    frame.appendChild(image);
+
+    const caption = document.createElement("span");
+    caption.className = "caption";
+    caption.textContent = imageTitle(name);
+
+    thumbnail.append(frame, caption);
+    thumbnail.onclick = () => openImage(index, thumbnail);
+    gallery.appendChild(thumbnail);
+});
+
+document.getElementById("count").textContent = images.length + " graphs";
+document.getElementById("previous").onclick = () => moveImage(-1);
+document.getElementById("next").onclick = () => moveImage(1);
+document.getElementById("close").onclick = () => {
+    viewer.hidden = true;
+    lastThumbnail.focus();
+};
+viewer.onclick = event => {
+    if (event.target === viewer) document.getElementById("close").click();
+};
+document.onkeydown = event => {
+    if (viewer.hidden) return;
+    if (event.key === "Escape") document.getElementById("close").click();
+    if (event.key === "ArrowLeft") moveImage(-1);
+    if (event.key === "ArrowRight") moveImage(1);
+};
+</script>
+</html>
+""".replace("{{images}}", imageNames.replace("<", "\\u003c"))
+
+    album = (results / "index.html").resolve()
+    album.write_text(page, encoding="utf-8")
+    print("Results album:", album)
+
+    try:
+        if os.name == "nt":
+            os.startfile(str(album))
+        else:
+            webbrowser.open(album.as_uri())
+    except OSError:
+        print("Open the results album from the path above.")
+
+
 def main(argv=None):
     args = parseArgs(argv)
 
@@ -169,14 +324,12 @@ def main(argv=None):
     settings = settingsFromArgs(args)
 
     def build():
-        return buildAgents(args.n, args.seed, settings)
+        try:
+            return buildAgents(args.n, args.seed, settings)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
 
     from simulation import runSimulation, transmissionStats
-
-    try:
-        agents = build()
-    except ValueError as error:
-        raise SystemExit(str(error)) from error
 
     if args.headless:
         from plots import (
@@ -186,33 +339,47 @@ def main(argv=None):
             plotTree,
         )
 
+        agents = build()
         Path("results").mkdir(exist_ok=True)
 
         startTime = time.perf_counter()
         counts, groups, near = runSimulation(agents, args.steps, settings)
         stats = transmissionStats(agents)
 
-        plotCurve(counts, "results/curve.png", rumour)
-        plotGroupSpreaders(groups, "results/group_spreaders.png")
+        curve = Path("results/curve.png")
+        groupPlot = Path("results/group_spreaders.png")
+        nearPlot = Path("results/near_subject.png")
+        treePlot = Path("results/tree.png")
+
+        plotCurve(counts, curve, rumour)
+        plotGroupSpreaders(groups, groupPlot)
         plotNearSubject(
             near,
-            "results/near_subject.png",
+            nearPlot,
             stats["subjectHeardAtStep"],
             settings["nearRadius"],
         )
-        plotTree(agents, "results/tree.png")
-
+        plotTree(agents, treePlot)
         print("final counts:", counts[-1])
         print("transmission:", stats)
         print("seconds:", time.perf_counter() - startTime)
     else:
-        from viewer_friendships import runViewer
+        from viewer import runViewer
+        from plots import plotCurve
 
         agents, history = runViewer(build, args.steps, settings, rumour)
+
+        if history:
+            results = Path("results")
+            results.mkdir(exist_ok=True)
+            curve = results / "curve.png"
+            plotCurve(history, curve, rumour)
+            print("saved results/curve.png")
 
         print("stopped at step", len(history))
         print("transmission:", transmissionStats(agents))
 
+    showResults()
     return 0
 
 
