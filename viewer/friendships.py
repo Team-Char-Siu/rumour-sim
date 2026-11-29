@@ -3,19 +3,20 @@ import math
 
 import arcade
 
-import viewer_arcade as base
+from . import window as base
 from agent import SPREADER, CORRECTOR, NO_GROUP
 from simulation import transmissionStats
 from movement import safeMove
-from viewer_effects import (
-    drawThinArrow,
-    showsAvoidance,
-    AVOID_RING_COL,
-    AVOID_RING_WIDTH,
-    AVOID_RING_GAP,
-)
 
 EX_FRIEND_COL = base.EX_FRIEND_COL
+AVOID_RING_COL = (255, 95, 95, 210)
+AVOID_RING_WIDTH = 1.4
+AVOID_RING_GAP = 4.5
+
+
+def showsAvoidance(agent):
+    """Check if agent has red avoidance ring"""
+    return bool(agent.avoiding) and not agent.isSubject
 
 
 def diamondPoints(x, y, radius):
@@ -35,7 +36,6 @@ class FriendshipWindow(base.RumourWindow):
     """Viewer with friendships and avoidance"""
 
     def __init__(self, build, steps, p, rumour):
-        base.drawArrow = drawThinArrow
         base.DOT_IDLE = 3.25
         base.DOT_ACTIVE = 5.75
         base.DOT_HOP = 4.75

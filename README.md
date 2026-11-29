@@ -31,9 +31,11 @@ Omit the rumour argument for an input prompt. Defaults: 500 agents, 400 steps,
 seed 42. R replays the same seed. Same code, settings and numerical environment
 are required for repeatable results.
 
-Headless outputs: `results/curve.png`, `group_spreaders.png`,
-`near_subject.png`, `tree.png`. The printed elapsed time includes plotting;
-it is not a model-only benchmark.
+Runs save plots in `results/` and open an album of every PNG in that folder
+when they finish. Click a thumbnail to see the full-sized graph; use the
+left/right buttons or keyboard arrows to browse. Live runs save the state-count
+graph when the viewer closes. The printed elapsed time includes plotting; it
+is not a model-only benchmark.
 
 ## Controls
 
@@ -44,12 +46,9 @@ it is not a model-only benchmark.
 | Enter | Skip intro |
 | R | Replay |
 | S | Size by direct rumour transmissions |
-| T | Retain/fade transmission arrows |
 | G | Hop colours |
-| F | Follow newest rumour chain |
 | H | Group outlines |
-| Click agent | Inspect its rumour chain |
-| Hover agent / graph | Inspect traits / state counts |
+| Click agent | Inspect its traits |
 | Esc / Q | Quit |
 
 ## Display
@@ -59,11 +58,10 @@ it is not a model-only benchmark.
 - Pink centre: subject/current friend. Violet centre: ex-friend.
 - Red outer ring: avoiding the subject. Friendship nodes retain active-state outlines.
 - White marker: patient zero. Pink marker/radius: subject/avoidance boundary.
-- Gold chain: patient zero to newest rumour recipient. White chain: selected agent.
-- T arrows: red rumour, green correction, grey explicit rejection.
 - Size and leaderboard use direct attributed recipients, not downstream reach.
   Counts can tie. No transmission-count cap or guaranteed leading spreader.
-- Chart: 400x220. Panel: three spreader rows and three recent-pass rows.
+- The state-count graph is saved to `results/curve.png` after a live run.
+- Plots open in a local thumbnail album at `results/index.html`.
 
 ## Code
 
@@ -73,9 +71,8 @@ it is not a model-only benchmark.
 | `movement.py` | Random walk, group visits, avoidance routing |
 | `simulation.py` | Population setup, snapshot transmission, statistics |
 | `main.py` | CLI, defaults, live/headless entry points |
-| `viewer_arcade.py` | Base viewer, panels, graph, controls |
-| `viewer_friendships.py` | Friendship and avoidance overlays |
-| `viewer_effects.py` | Thin arrows and avoidance indicator helpers |
+| `viewer/window.py` | Base viewer, panels and controls |
+| `viewer/friendships.py` | Friendship and avoidance overlays |
 | `plots.py` | Headless plots |
 | `tests/` | Regression tests |
 
