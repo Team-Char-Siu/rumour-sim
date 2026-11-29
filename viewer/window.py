@@ -22,10 +22,6 @@ SIDE = 440
 SCALE = SIM / BOX
 TICKS_PER_SECOND = 30
 SMOOTH_RATE = 14
-ARROW_LIFE = 5.0
-PULSE_LIFE = 1.0
-MAX_ARROWS = 30
-MAX_PULSES = 10
 FONT = ('Consolas', 'Menlo', 'DejaVu Sans Mono', 'Courier New')
 INTRO_HOLD = 3.0
 INTRO_GLIDE = 2.0
@@ -35,11 +31,9 @@ GLOW_ALPHA = 120
 DOT_ACTIVE = 5
 DOT_IDLE = 2.5
 DOT_HOP = 4
-PULSE_SIZE = 18
 SPREAD_BASE = 3
 SPREAD_GROW = 3
 SPREAD_MAX = 16
-CHART_HEIGHT = 220
 
 # viewer colours
 BG = (11, 16, 32)
@@ -48,7 +42,6 @@ TEXT = (210, 218, 235)
 DIM = (120, 130, 155)
 GOLD = (255, 214, 10)
 WHITE = (255, 255, 255)
-IGNORED_COL = (150, 160, 185)
 SUBJECT_COL = (255, 105, 180)
 SPREAD_COL = (255, 159, 10)
 EX_FRIEND_COL = (167, 139, 250)
@@ -111,52 +104,6 @@ def wrap(text, width):
 
     lines.append(line)
     return lines
-
-
-def drawArrow(start, end, colour, width):
-    """Draw arrow between two points"""
-    arcade.draw_line(
-        start[0],
-        start[1],
-        end[0],
-        end[1],
-        colour,
-        width,
-    )
-
-    angle = math.atan2(
-        end[1] - start[1],
-        end[0] - start[0],
-    )
-    size = 9
-
-    leftX = end[0] - size * math.cos(angle - 0.45)
-    leftY = end[1] - size * math.sin(angle - 0.45)
-    rightX = end[0] - size * math.cos(angle + 0.45)
-    rightY = end[1] - size * math.sin(angle + 0.45)
-
-    arcade.draw_triangle_filled(
-        end[0],
-        end[1],
-        leftX,
-        leftY,
-        rightX,
-        rightY,
-        colour,
-    )
-
-
-def traceChain(agents, index):
-    """Trace chain of tellers"""
-    chain = []
-    seen = set()
-
-    while 0 <= index < len(agents) and index not in seen:
-        seen.add(index)
-        chain.append(index)
-        index = agents[index].infector
-
-    return chain[::-1]
 
 
 def nodeColour(agent, told=0):
@@ -266,13 +213,10 @@ class RumourWindow(arcade.Window):
         self.texts = {}
         self.speedIdx = 1
         self.paused = False
-        self.treeMode = False
         self.genMode = False
         self.spreadMode = True
-        self.follow = True
         self.rings = False
         self.effects = False
-        self.mousePos = (-1000, -1000)
         self.now = 0.0
 
         self.newRun()
@@ -289,10 +233,6 @@ class RumourWindow(arcade.Window):
         self.real = np.zeros((count, 2), dtype=float)
         self.shown = self.realPositions().copy()
         self.history = []
-        self.arrows = []
-        self.pulses = []
-        self.log = []
-        self.latest = -1
         self.t = 0
         self.refreshStats()
         self.near0 = self.near[0]
@@ -394,24 +334,16 @@ class RumourWindow(arcade.Window):
             self.speedIdx = min(self.speedIdx + 1, len(SPEEDS) - 1)
         elif symbol == key.DOWN:
             self.speedIdx = max(self.speedIdx - 1, 0)
-        elif symbol == key.T:
-            self.treeMode = not self.treeMode
         elif symbol == key.G:
             self.genMode = not self.genMode
         elif symbol == key.S:
             self.spreadMode = not self.spreadMode
-        elif symbol == key.F:
-            self.follow = not self.follow
         elif symbol == key.H:
             self.rings = not self.rings
         elif symbol == key.E:
             self.effects = not self.effects
         elif symbol == key.R:
             self.newRun()
-
-    def on_mouse_motion(self, x, y, dx, dy):
-        """Track mouse position"""
-        self.mousePos = (x, y)
 
     def on_mouse_press(self, x, y, button, modifiers):
         """Select agent on click"""
@@ -429,7 +361,6 @@ class RumourWindow(arcade.Window):
         if intro:
             self.intro += dt
 
-        events = []
         finished = self.t >= self.steps
 
         if not self.paused and not finished and not intro:
@@ -438,47 +369,6 @@ class RumourWindow(arcade.Window):
             while self.acc >= 1 and self.t < self.steps:
                 self.acc -= 1
                 stepSimulation(self.agents, self.t, self.p)
-
-                for index in range(len(self.agents)):
-                    agent = self.agents[index]
-
-                    if agent.changedAt == self.t:
-                        if agent.heardAt == self.t and agent.infector >= 0:
-                            if agent.ignored:
-                                kind = 'ignored'
-                                colour = IGNORED_COL
-                            else:
-                                kind = 'rumour'
-                                colour = STATE_COL[SPREADER]
-
-                            events.append(
-                                (
-                                    agent.infector,
-                                    index,
-                                    colour,
-                                    kind,
-                                    agent.generation,
-                                    self.t,
-                                )
-                            )
-
-                            if not agent.ignored:
-                                self.latest = index
-                        elif (
-                            agent.state == CORRECTOR
-                            and agent.corrSource >= 0
-                        ):
-                            events.append(
-                                (
-                                    agent.corrSource,
-                                    index,
-                                    STATE_COL[CORRECTOR],
-                                    'correction',
-                                    agent.corrGeneration,
-                                    self.t,
-                                )
-                            )
-
                 self.t += 1
                 self.refreshStats()
                 self.history.append(self.counts.copy())
@@ -500,37 +390,6 @@ class RumourWindow(arcade.Window):
                     introX + (real[index][0] - introX) * eased,
                     introY + (real[index][1] - introY) * eased,
                 )
-
-        # add arrows and pulses for new events
-        for source, index, colour, kind, hop, time in events:
-            start = self.toScreen(self.shown[source])
-            end = self.toScreen(self.shown[index])
-
-            self.arrows.append(
-                [
-                    start[0],
-                    start[1],
-                    end[0],
-                    end[1],
-                    self.now,
-                    colour,
-                ]
-            )
-            self.pulses.append([index, self.now, colour])
-            self.log.append((time, source, index, hop, kind))
-
-        if not self.treeMode:
-            self.arrows = [
-                arrow for arrow in self.arrows
-                if self.now - arrow[4] < ARROW_LIFE
-
-             ][-MAX_ARROWS:]
-
-        self.pulses = [
-            pulse for pulse in self.pulses
-            if self.now - pulse[1] < PULSE_LIFE
-        ][-MAX_PULSES:]
-        self.log = self.log[-60:]
 
         # update dots and glows
         for index in range(len(self.agents)):
@@ -672,43 +531,6 @@ class RumourWindow(arcade.Window):
                 blend_function=self.ctx.BLEND_PREMULTIPLIED_ALPHA
             )
 
-        # draw arrows
-        for arrow in self.arrows:
-            age = self.now - arrow[4]
-
-            if self.treeMode:
-                minimum = 90
-            else:
-                minimum = 0
-
-            alpha = max(
-                minimum,
-                int(255 * (1 - age / ARROW_LIFE)),
-            )
-
-            drawArrow(
-                (arrow[0], arrow[1]),
-                (arrow[2], arrow[3]),
-                rgba(arrow[5], alpha),
-                3,
-            )
-
-        # draw pulses
-        for pulse in self.pulses:
-            age = self.now - pulse[1]
-            x, y = self.toScreen(self.shown[pulse[0]])
-
-            arcade.draw_circle_outline(
-                x,
-                y,
-                5 + PULSE_SIZE * age / PULSE_LIFE,
-                rgba(
-                    pulse[2],
-                    int(255 * (1 - age / PULSE_LIFE)),
-                ),
-                2,
-            )
-
         self.dotList.draw()
 
         # draw group rings
@@ -728,53 +550,6 @@ class RumourWindow(arcade.Window):
                         ringRadius,
                         GROUP_COL[self.agents[index].group],
                         1,
-                    )
-
-        # draw gold chain
-        if self.selected is not None:
-            target = self.selected
-        elif self.follow:
-            target = self.latest
-        else:
-            target = -1
-
-        if target >= 0:
-            chain = traceChain(self.agents, target)
-
-            if self.selected is not None:
-                colour = WHITE
-            else:
-                colour = GOLD
-
-            points = [
-                self.toScreen(self.shown[index]) for index in chain
-            ]
-
-            for index in range(len(points) - 1):
-                drawArrow(
-                    points[index],
-                    points[index + 1],
-                    colour,
-                    3,
-                )
-
-            for index in range(len(points)):
-                arcade.draw_circle_outline(
-                    points[index][0],
-                    points[index][1],
-                    9,
-                    colour,
-                    2,
-                )
-
-                if self.agents[chain[index]].generation >= 0:
-                    self.label(
-                        'hop' + str(index),
-                        str(self.agents[chain[index]].generation),
-                        points[index][0] + 8,
-                        SIM - points[index][1] - 4,
-                        colour,
-                        10,
                     )
 
         # draw patient zero markers
@@ -911,52 +686,7 @@ class RumourWindow(arcade.Window):
                 10,
             )
 
-        self.drawTooltip()
         self.drawPanel()
-
-    def drawTooltip(self):
-        """Draw tooltip for hovered agent"""
-        mouseX, mouseY = self.mousePos
-
-        if mouseX >= SIM or mouseX < 0:
-            return
-
-        hovered = self.nearestAgent(self.mousePos, 12)
-
-        if hovered is None:
-            return
-
-        lines = describe(self.agents, hovered, self.p)
-        width = max(len(line) for line in lines) * 7 + 14
-        height = 16 * len(lines) + 8
-        boxX = min(mouseX + 14, SIM - width - 4)
-        boxY = min(mouseY + 8, SIM - height - 4)
-
-        arcade.draw_lbwh_rectangle_filled(
-            boxX,
-            boxY,
-            width,
-            height,
-            (30, 40, 75, 235),
-        )
-        arcade.draw_lbwh_rectangle_outline(
-            boxX,
-            boxY,
-            width,
-            height,
-            (130, 145, 180),
-            1,
-        )
-
-        for index, line in enumerate(lines):
-            self.label(
-                'tip' + str(index),
-                line,
-                boxX + 7,
-                SIM - (boxY + height - 5 - 16 * index),
-                TEXT,
-                10,
-            )
 
     def drawPanel(self):
         """Draw side panel"""
@@ -1080,55 +810,6 @@ class RumourWindow(arcade.Window):
 
         y += 22
 
-        chartWidth = SIDE - 40
-        chartHeight = CHART_HEIGHT
-        bottom = SIM - (y + chartHeight)
-        self.chartRect = (x0, bottom, chartWidth, chartHeight)
-
-        arcade.draw_lbwh_rectangle_filled(
-            x0,
-            bottom,
-            chartWidth,
-            chartHeight,
-            (24, 32, 60),
-        )
-        arcade.draw_lbwh_rectangle_outline(
-            x0,
-            bottom,
-            chartWidth,
-            chartHeight,
-            (60, 72, 110),
-            1,
-        )
-
-        if len(self.history) > 1:
-            for index in range(4):
-                points = [
-                    (
-                        x0 + (step + 1) / self.steps * chartWidth,
-                        bottom
-                        + row[index] / len(self.agents) * chartHeight,
-                    )
-                    for step, row in enumerate(self.history)
-                ]
-
-                arcade.draw_line_strip(
-                    points,
-                    LINE_COL[index],
-                    2,
-                )
-
-        self.label(
-            'chart',
-            'counts over time',
-            x0 + 6,
-            y + 4,
-            DIM,
-            10,
-        )
-
-        y += chartHeight + 10
-
         self.label(
             'topTitle',
             'top spreaders (told the most people)',
@@ -1174,47 +855,6 @@ class RumourWindow(arcade.Window):
             )
             y += 14
 
-        y += 10
-
-        self.label(
-            'logTitle',
-            'latest passes (teller -> new person)',
-            x0,
-            y,
-            DIM,
-            10,
-        )
-
-        y += 16
-
-        for index, entry in enumerate(self.log[::-1][:3]):
-            if entry[4] == 'rumour':
-                colour = LINE_COL[SPREADER]
-            elif entry[4] == 'correction':
-                colour = LINE_COL[CORRECTOR]
-            else:
-                colour = DIM
-
-            if entry[4] == 'correction':
-                suffix = '  (correction)'
-            elif entry[4] == 'ignored':
-                suffix = '  (ignored it)'
-            else:
-                suffix = ''
-
-            self.label(
-                'log' + str(index),
-                't%d  #%d -> #%d%s'
-                % (entry[0], entry[1], entry[2], suffix),
-                x0,
-                y,
-                colour,
-                10,
-            )
-            y += 14
-
-        y += 10
-
         if self.selected is not None:
             for index, line in enumerate(
                 describe(self.agents, self.selected, self.p)
@@ -1239,35 +879,17 @@ class RumourWindow(arcade.Window):
         else:
             self.label(
                 'sel0',
-                'gold path = chain to the newest person (F)',
+                'click an agent to inspect its traits',
                 x0,
                 y,
                 DIM,
                 10,
             )
-            self.label(
-                'sel1',
-                'click an agent to trace theirs',
-                x0,
-                y + 14,
-                DIM,
-                10,
-            )
-
-        if self.treeMode:
-            arrowText = 'keep'
-        else:
-            arrowText = 'fade'
 
         if self.genMode:
             hopText = 'on'
         else:
             hopText = 'off'
-
-        if self.follow:
-            followText = 'on'
-        else:
-            followText = 'off'
 
         if self.rings:
             ringText = 'on'
@@ -1275,9 +897,7 @@ class RumourWindow(arcade.Window):
             ringText = 'off'
 
         flags = (
-            'T arrows: ' + arrowText
-            + '   G hop colours: ' + hopText
-            + '   F follow: ' + followText
+            'G hop colours: ' + hopText
             + '   H rings: ' + ringText
         )
 
@@ -1312,73 +932,6 @@ class RumourWindow(arcade.Window):
             10,
         )
 
-        self.drawChartHover()
-
-    def drawChartHover(self):
-        """Draw chart hover tooltip"""
-        x, y, width, height = self.chartRect
-        mouseX, mouseY = self.mousePos
-
-        if not self.history:
-            return
-
-        if not (
-            x <= mouseX <= x + width
-            and y <= mouseY <= y + height
-        ):
-            return
-
-        step = max(
-            1,
-            min(
-                len(self.history),
-                round((mouseX - x) / width * self.steps),
-            ),
-        )
-        guideX = x + step / self.steps * width
-
-        arcade.draw_line(
-            guideX,
-            y,
-            guideX,
-            y + height,
-            rgba(TEXT, 100),
-            1,
-        )
-
-        lines = ['step ' + str(step)]
-
-        for index in range(4):
-            lines.append(
-                STATE_NAMES[index] + ': '
-                + str(self.history[step - 1][index])
-            )
-
-        boxX = min(x + width - 170, max(x, mouseX + 10))
-        boxY = min(y + height - 4, max(y + 90, mouseY + 45))
-
-        arcade.draw_lbwh_rectangle_filled(
-            boxX,
-            boxY - 90,
-            170,
-            90,
-            (30, 40, 75, 245),
-        )
-
-        for index, line in enumerate(lines):
-            if index == 0:
-                colour = TEXT
-            else:
-                colour = LINE_COL[index - 1]
-
-            self.label(
-                'chartTip' + str(index),
-                line,
-                boxX + 6,
-                SIM - (boxY - 5 - 16 * index),
-                colour,
-                10,
-            )
 
 
 def runViewer(build, steps, p, rumour):
