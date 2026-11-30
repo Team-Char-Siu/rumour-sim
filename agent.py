@@ -3,7 +3,7 @@
 The basic timer idea is adapted from Le Nguyen's disease simulation.
 Friendship, correction and avoidance are extra rules for this project.
 """
-import numpy as np
+from rng import hashFloat, STREAM_BREAKUP, STREAM_AVOID
 
 UNAWARE, SPREADER, CORRECTOR, STIFLER = range(4)
 HOW_LONG = 50
@@ -66,13 +66,19 @@ class Agent:
 
         if self.isFriend:
             # A friend may stop being friends if they are not loyal.
-            if np.random.random() >= self.loyalty:
+            if (
+                hashFloat(self.rngSeed, time, self.agentId, STREAM_BREAKUP)
+                >= self.loyalty
+            ):
                 self.isFriend = False
                 self.linger = False
                 self.friendshipEndedAt = time
                 self.avoiding = True
         else:
-            self.avoiding = np.random.random() < self.avoidChance
+            self.avoiding = (
+                hashFloat(self.rngSeed, time, self.agentId, STREAM_AVOID)
+                < self.avoidChance
+            )
 
     def becomeSpreader(self, source=-1, generation=0, time=-1):
         self.state = SPREADER

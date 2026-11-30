@@ -27,6 +27,13 @@ STREAM_TRAVEL = 17
 STREAM_TRAVEL_GROUP = 18
 STREAM_WANDER_X = 19
 STREAM_WANDER_Y = 20
+STREAM_SEED_SPREADERS = 21
+STREAM_SEED_CORRECTORS = 22
+STREAM_PICK_SUBJECT = 23
+STREAM_SUBJECT_FRIENDS = 24
+
+# - keeps the probes of one stream apart from the probes of the next one
+PROBE_SPACING = 1000003
 
 
 def _mix(value):
@@ -56,3 +63,19 @@ def hashIndex(seed, step, agentId, stream, count):
 def hashUniform(seed, step, agentId, stream, low, high):
     """Return a float in [low, high)."""
     return low + hashFloat(seed, step, agentId, stream) * (high - low)
+
+
+def hashPickMany(seed, step, agentId, stream, count, howMany):
+    """Return distinct positions from range(count), in a fixed order."""
+    if count <= 0 or howMany <= 0:
+        return []
+
+    # - each position gets its own probe, so the order is a pure function
+    order = sorted(
+        range(count),
+        key=lambda j: hashFloat(
+            seed, step, agentId, stream * PROBE_SPACING + j
+        ),
+    )
+
+    return order[:min(howMany, count)]

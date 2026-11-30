@@ -2,7 +2,8 @@
 import unittest
 
 from rng import hashFloat, hashIndex
-from simulation import makeAgents
+from simulation import makeAgents, runSimulation
+import main
 
 
 class TestHashFloat(unittest.TestCase):
@@ -45,6 +46,20 @@ class TestMakeAgentsReproducible(unittest.TestCase):
             [a.gullibility for a in first],
             [b.gullibility for b in second],
         )
+
+
+class TestWholeRunIsReproducible(unittest.TestCase):
+    def runOnce(self, seed):
+        settings = main.makeSettings(200, seed=seed)
+        agents = main.buildAgents(200, seed, settings)
+        counts, _, _ = runSimulation(agents, 40, settings)
+        return counts.tolist()
+
+    def testSameSeedGivesTheSameRun(self):
+        self.assertEqual(self.runOnce(11), self.runOnce(11))
+
+    def testDifferentSeedGivesADifferentRun(self):
+        self.assertNotEqual(self.runOnce(11), self.runOnce(12))
 
 
 if __name__ == "__main__":

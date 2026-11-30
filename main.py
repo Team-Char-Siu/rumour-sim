@@ -26,6 +26,7 @@ def makeSettings(
     avoidVisualBuffer=1.15,
     correctionDuration=50,
     correctionRadius=None,
+    seed=42,
 ):
     """Make settings used by simulation"""
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
@@ -85,6 +86,7 @@ def makeSettings(
         "stayLength": 40,
         "groupSpread": groupSpread,
         "avoidVisualBuffer": avoidVisualBuffer,
+        "seed": seed,
     }
 
 
@@ -130,6 +132,7 @@ def settingsFromArgs(args):
         args.avoid_visual_buffer,
         args.correction_duration,
         args.correction_radius,
+        args.seed,
     )
 
 
@@ -145,7 +148,7 @@ def buildAgents(n, seed, settings):
     for agent in agents:
         agent.correctionDuration = settings["correctionDuration"]
 
-    seedSpreaders(agents, 1, 0)
+    seedSpreaders(agents, 1, 0, seed, 0)
 
     friendRadius = min(4, settings["avoidRadius"] * 0.7)
 
@@ -155,6 +158,8 @@ def buildAgents(n, seed, settings):
         friendCount=12,
         lingerCount=4,
         friendRadius=friendRadius,
+        seed=seed,
+        step=0,
     )
 
 

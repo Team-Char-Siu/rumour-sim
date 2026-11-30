@@ -3,7 +3,26 @@ import numpy as np
 from scipy.spatial import distance_matrix
 
 from agent import Agent, UNAWARE, SPREADER, CORRECTOR, STIFLER, NO_GROUP
-from rng import (hashFloat, STREAM_GROUP, STREAM_GULLIBILITY,STREAM_INTEREST, STREAM_OPENNESS, STREAM_LOYALTY)
+from rng import (
+    hashFloat,
+    hashIndex,
+    hashPickMany,
+    STREAM_GROUP,
+    STREAM_GULLIBILITY,
+    STREAM_INTEREST,
+    STREAM_OPENNESS,
+    STREAM_LOYALTY,
+    STREAM_HEAR_RUMOUR,
+    STREAM_HEAR_CORRECTION,
+    STREAM_BOTH,
+    STREAM_SUBJECT_DENY,
+    STREAM_SHARE,
+    STREAM_PICK_SOURCE,
+    STREAM_SEED_SPREADERS,
+    STREAM_SEED_CORRECTORS,
+    STREAM_PICK_SUBJECT,
+    STREAM_SUBJECT_FRIENDS,
+)
 from movement import GROUP_CENTRES, randomPointNear, randomPointInBox, moveAgents
 
 
@@ -48,7 +67,7 @@ def makeAgents(n, seed, noGroupFraction, leash):
 
 
 
-def seedSpreaders(agents, howMany, group):
+def seedSpreaders(agents, howMany, group, seed=0, step=0):
     """Choose agents that start with rumour"""
     options = [
         i for i, agent in enumerate(agents)
@@ -58,13 +77,18 @@ def seedSpreaders(agents, howMany, group):
     if howMany < 0 or howMany > len(options):
         raise ValueError("Not enough initial spreader candidates")
 
-    for i in np.random.choice(options, howMany, replace=False):
-        agents[i].becomeSpreader()
+    picked = hashPickMany(
+        seed, step, 0, STREAM_SEED_SPREADERS, len(options), howMany
+    )
+
+    for position in picked:
+        agents[options[position]].becomeSpreader()
 
     return agents
 
 
-def pickSubject(agents, group, friendCount=12, lingerCount=4, friendRadius=4):
+def pickSubject(agents, group, friendCount=12, lingerCount=4, friendRadius=4,
+                seed=0, step=0):
     """Choose subject and give them friends"""
     options = [
         i for i, agent in enumerate(agents)
@@ -74,12 +98,16 @@ def pickSubject(agents, group, friendCount=12, lingerCount=4, friendRadius=4):
     if not options:
         raise ValueError("No subject candidate")
 
-    subject = agents[int(np.random.choice(options))]
+    subjectPosition = hashIndex(
+        seed, step, 0, STREAM_PICK_SUBJECT, len(options)
+    )
+    subject = agents[options[subjectPosition]]
     subject.isSubject = True
 
     candidates = [agent for agent in agents if agent is not subject]
-    choices = np.random.choice(
-        len(candidates), min(friendCount, len(candidates)), replace=False
+    choices = hashPickMany(
+        seed, step, 0, STREAM_SUBJECT_FRIENDS, len(candidates),
+        min(friendCount, len(candidates)),
     )
 
     for friendNumber, choice in enumerate(choices):
@@ -104,15 +132,20 @@ def pickSubject(agents, group, friendCount=12, lingerCount=4, friendRadius=4):
     return agents
 
 
-def seedCorrectors(agents, howMany, time):
+def seedCorrectors(agents, howMany, time, seed=0):
     """Add correction spreaders"""
     options = [
         i for i, agent in enumerate(agents)
         if agent.state == UNAWARE and not agent.isSubject
     ]
 
-    for i in np.random.choice(options, min(howMany, len(options)), replace=False):
-        agents[i].becomeCorrector(-1, 0, time)
+    picked = hashPickMany(
+        seed, time, 0, STREAM_SEED_CORRECTORS, len(options),
+        min(howMany, len(options)),
+    )
+
+    for position in picked:
+        agents[options[position]].becomeCorrector(-1, 0, time)
 
     return agents
 
@@ -131,12 +164,13 @@ def findSubjectIndex(agents):
             return index
     return -1
 
-def pickSource(row, oldStates, wantedState):
+def pickSource(row, oldStates, wantedState, seed=0, step=0, owner=0):
     """Pick one nearby agent with wanted state"""
     options = np.where(row & (oldStates == wantedState))[0]
 
     if len(options):
-        return int(np.random.choice(options))
+        position = hashIndex(seed, step, owner, STREAM_PICK_SOURCE, len(options))
+        return int(options[position])
 
     return -1
 
@@ -150,8 +184,10 @@ def rollSpread(
     minInterest=1.0,
     subjectDenies=1.0,
     correctionRadius=None,
+    seed=0,
 ):
     """Decide which agents hear rumour or correction"""
+    step = time
     positions = getPositions(agents)
     distances = distance_matrix(positions, positions)
 
@@ -186,22 +222,32 @@ def rollSpread(
         ) ** nearbyCorrectors[i]
 
         if oldStates[i] == UNAWARE:
-            hearsRumour = np.random.random() < rumourChance
-            hearsCorrection = np.random.random() < correctionChance
+            hearsRumour = (
+                hashFloat(seed, step, i, STREAM_HEAR_RUMOUR) < rumourChance
+            )
+            hearsCorrection = (
+                hashFloat(seed, step, i, STREAM_HEAR_CORRECTION)
+                < correctionChance
+            )
 
             # - choose one message if both succeed this step
             if hearsRumour and hearsCorrection:
-                if np.random.random() < 0.5:
+                if hashFloat(seed, step, i, STREAM_BOTH) < 0.5:
                     hearsRumour = False
                 else:
                     hearsCorrection = False
 
             if hearsRumour:
-                source = pickSource(close[i], oldStates, SPREADER)
+                source = pickSource(
+                    close[i], oldStates, SPREADER, seed, step, i
+                )
 
                 # - the subject can deny the rumour instead of sharing it
                 if agent.isSubject:
-                    if np.random.random() < subjectDenies:
+                    if (
+                        hashFloat(seed, step, i, STREAM_SUBJECT_DENY)
+                        < subjectDenies
+                    ):
                         event = "subject"
                     else:
                         event = "ignore"
@@ -211,7 +257,7 @@ def rollSpread(
                         + (1 - minInterest) * agent.sharingTendency
                     )
 
-                    if np.random.random() < shareChance:
+                    if hashFloat(seed, step, i, STREAM_SHARE) < shareChance:
                         event = "spread"
                     else:
                         event = "silent"
@@ -219,7 +265,9 @@ def rollSpread(
                 events.append((i, event, source, generations[source] + 1))
 
             elif hearsCorrection:
-                source = pickSource(correctionClose[i], oldStates, CORRECTOR)
+                source = pickSource(
+                    correctionClose[i], oldStates, CORRECTOR, seed, step, i
+                )
                 events.append(
                     (i, "correct", source, correctionGenerations[source] + 1)
                 )
@@ -227,8 +275,14 @@ def rollSpread(
         elif oldStates[i] in (SPREADER, STIFLER):
             notCorrectedYet = agent.corrGeneration < 0
 
-            if notCorrectedYet and np.random.random() < correctionChance:
-                source = pickSource(correctionClose[i], oldStates, CORRECTOR)
+            if (
+                notCorrectedYet
+                and hashFloat(seed, step, i, STREAM_HEAR_CORRECTION)
+                < correctionChance
+            ):
+                source = pickSource(
+                    correctionClose[i], oldStates, CORRECTOR, seed, step, i
+                )
                 events.append(
                     (i, "correct", source, correctionGenerations[source] + 1)
                 )
@@ -316,11 +370,14 @@ def stepSimulation(agents, time, settings):
         settings.get("minInterest", 0.5),
         settings.get("subjectDenies", 1.0),
         settings.get("correctionRadius"),
+        settings.get("seed", 0),
     )
 
     # - add scheduled correctors after normal spread for this step
     if time == settings["correctionStart"]:
-        seedCorrectors(agents, settings["correctionSeeds"], time)
+        seedCorrectors(
+            agents, settings["correctionSeeds"], time, settings.get("seed", 0)
+        )
 
     return agents
 
