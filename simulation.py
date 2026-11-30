@@ -31,8 +31,6 @@ def makeAgents(n, seed, noGroupFraction, leash):
     if n <= 0 or not 0 <= noGroupFraction <= 1:
         raise ValueError("Invalid population or no-group fraction")
 
-    # - The global seed stays until every np.random call is gone.
-    np.random.seed(seed)
     agents = []
 
     for i in range(n):
@@ -42,9 +40,9 @@ def makeAgents(n, seed, noGroupFraction, leash):
             group = i % 4
 
         if group == NO_GROUP:
-            x, y = randomPointInBox()
+            x, y = randomPointInBox(seed, 0, i)
         else:
-            x, y = randomPointNear(GROUP_CENTRES[group], leash)
+            x, y = randomPointNear(GROUP_CENTRES[group], leash, seed, 0, i)
 
         agent = Agent(
             x,
@@ -120,7 +118,11 @@ def pickSubject(agents, group, friendCount=12, lingerCount=4, friendRadius=4,
 
         if friend.linger:
             friend.x, friend.y = randomPointNear(
-                (subject.x, subject.y), friendRadius
+                (subject.x, subject.y),
+                friendRadius,
+                seed,
+                step,
+                friend.agentId,
             )
 
         if friend.believed:
@@ -355,6 +357,7 @@ def stepSimulation(agents, time, settings):
         subject,
         avoidRadius,
         avoidVisualBuffer=settings.get("avoidVisualBuffer", 1.15),
+        step=time,
     )
 
     # - tick timers after movement and before new messages

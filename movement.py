@@ -1,9 +1,20 @@
 """Movement for agents, group visits and avoidance"""
 import math
 
-import numpy as np
-
 from agent import NO_GROUP
+from rng import (
+    hashFloat,
+    hashIndex,
+    hashProbe,
+    STREAM_POINT_X,
+    STREAM_POINT_Y,
+    STREAM_WALK_X,
+    STREAM_WALK_Y,
+    STREAM_TRAVEL,
+    STREAM_TRAVEL_GROUP,
+    STREAM_WANDER_X,
+    STREAM_WANDER_Y,
+)
 
 BOX = 100
 GROUP_CENTRES = [(25, 25), (75, 25), (25, 75), (75, 75)]
@@ -23,13 +34,15 @@ def configureGroups(edge):
     ]
 
 
-def randomPointNear(centre, radius):
+def randomPointNear(centre, radius, seed=0, step=0, agentId=0):
     """Pick a random point inside a circle
 
     square root stops points bunching at centre
     """
-    angle = np.random.uniform(0, 2 * math.pi)
-    distance = radius * math.sqrt(np.random.random())
+    angle = 2 * math.pi * hashFloat(seed, step, agentId, STREAM_POINT_X)
+    distance = radius * math.sqrt(
+        hashFloat(seed, step, agentId, STREAM_POINT_Y)
+    )
 
     x = centre[0] + distance * math.cos(angle)
     y = centre[1] + distance * math.sin(angle)
@@ -37,9 +50,12 @@ def randomPointNear(centre, radius):
     return x, y
 
 
-def randomPointInBox():
+def randomPointInBox(seed=0, step=0, agentId=0):
     """Pick a random point inside box"""
-    return tuple(np.random.uniform(0, BOX, 2))
+    x = BOX * hashFloat(seed, step, agentId, STREAM_POINT_X)
+    y = BOX * hashFloat(seed, step, agentId, STREAM_POINT_Y)
+
+    return x, y
 
 
 def clampToBox(agent):
@@ -48,10 +64,14 @@ def clampToBox(agent):
     agent.y = min(BOX, max(0, agent.y))
 
 
-def randomWalk(agent, stepSize):
+def randomWalk(agent, stepSize, step=0):
     """Move agent by small random amount"""
-    agent.x += stepSize * np.random.uniform(-1, 1)
-    agent.y += stepSize * np.random.uniform(-1, 1)
+    agent.x += stepSize * (
+        2 * hashFloat(agent.rngSeed, step, agent.agentId, STREAM_WALK_X) - 1
+    )
+    agent.y += stepSize * (
+        2 * hashFloat(agent.rngSeed, step, agent.agentId, STREAM_WALK_Y) - 1
+    )
     clampToBox(agent)
 
 
@@ -63,25 +83,34 @@ def currentTarget(agent):
     return agent.group
 
 
-def moveAgent(agent, stepSize, travelChance, travelSpeed, leash, stayLength):
+def moveAgent(agent, stepSize, travelChance, travelSpeed, leash, stayLength,
+              step=0):
     """Move one agent around its group or towards visited group"""
     canTravel = (
         agent.group != NO_GROUP
         and agent.visiting is None
-        and np.random.random() < travelChance
+        and hashFloat(agent.rngSeed, step, agent.agentId, STREAM_TRAVEL)
+        < travelChance
     )
 
     if canTravel:
         otherGroups = [
             group for group in range(4) if group != agent.group
         ]
-        agent.visiting = int(np.random.choice(otherGroups))
+        position = hashIndex(
+            agent.rngSeed,
+            step,
+            agent.agentId,
+            STREAM_TRAVEL_GROUP,
+            len(otherGroups),
+        )
+        agent.visiting = otherGroups[position]
         agent.stay = stayLength
 
     target = currentTarget(agent)
 
     if target == NO_GROUP:
-        randomWalk(agent, stepSize)
+        randomWalk(agent, stepSize, step)
         return
 
     centre = GROUP_CENTRES[target]
@@ -95,7 +124,7 @@ def moveAgent(agent, stepSize, travelChance, travelSpeed, leash, stayLength):
         agent.x += speed * changeX / distance
         agent.y += speed * changeY / distance
     else:
-        randomWalk(agent, stepSize)
+        randomWalk(agent, stepSize, step)
 
         # keep agent inside group circle
         changeX = agent.x - centre[0]
@@ -213,6 +242,21 @@ def safeMove(start, desired, centre, radius, side=1):
     return start
 
 
+def wanderCandidate(start, agent, stepSize, step, attempt):
+    """One hashed attempt at a safe wandering point"""
+    offsetX = 2 * hashProbe(
+        agent.rngSeed, step, agent.agentId, STREAM_WANDER_X, attempt
+    ) - 1
+    offsetY = 2 * hashProbe(
+        agent.rngSeed, step, agent.agentId, STREAM_WANDER_Y, attempt
+    ) - 1
+
+    return (
+        start[0] + stepSize * offsetX,
+        start[1] + stepSize * offsetY,
+    )
+
+
 def moveAgents(
     agents,
     stepSize,
@@ -223,6 +267,7 @@ def moveAgents(
     subject=None,
     avoidRadius=0,
     avoidVisualBuffer=1.15,
+    step=0,
 ):
     """Move agents then apply friendship and avoidance"""
     if subject is not None:
@@ -233,6 +278,7 @@ def moveAgents(
             travelSpeed,
             leash,
             stayLength,
+            step,
         )
 
     if subject is None:
@@ -252,6 +298,7 @@ def moveAgents(
             travelSpeed,
             leash,
             stayLength,
+            step,
         )
 
         if centre is None:
@@ -294,9 +341,8 @@ def moveAgents(
                 desired = start
 
                 for attempt in range(16):
-                    candidate = (
-                        start[0] + stepSize * np.random.uniform(-1, 1),
-                        start[1] + stepSize * np.random.uniform(-1, 1),
+                    candidate = wanderCandidate(
+                        start, agent, stepSize, step, attempt
                     )
 
                     if not (
@@ -316,7 +362,6 @@ def moveAgents(
 
                     desired = candidate
                     break
-               
 
         # gentle push away in soft avoidance zone
         if avoidRadius < distance < outerRadius:

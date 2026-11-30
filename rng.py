@@ -1,11 +1,12 @@
 """Deterministic random numbers for the rumour simulation.
-# One id per decision point, so adding a new one does not shift the others.
+
+Every decision point owns one stream number, so adding a new decision later
+does not shift the numbers used by the existing ones.
 """
 
 MASK = 0xFFFFFFFFFFFFFFFF
 
-# One id per place that needs a random number, so adding a new decision later
-# does not shift the numbers used by the existing ones.
+# One id per place that needs a random number.
 STREAM_GROUP = 0
 STREAM_GULLIBILITY = 1
 STREAM_INTEREST = 2
@@ -65,6 +66,11 @@ def hashUniform(seed, step, agentId, stream, low, high):
     return low + hashFloat(seed, step, agentId, stream) * (high - low)
 
 
+def hashProbe(seed, step, agentId, stream, probe):
+    """Return the value of the probe-th draw of one decision."""
+    return hashFloat(seed, step, agentId, stream * PROBE_SPACING + probe)
+
+
 def hashPickMany(seed, step, agentId, stream, count, howMany):
     """Return distinct positions from range(count), in a fixed order."""
     if count <= 0 or howMany <= 0:
@@ -73,9 +79,7 @@ def hashPickMany(seed, step, agentId, stream, count, howMany):
     # - each position gets its own probe, so the order is a pure function
     order = sorted(
         range(count),
-        key=lambda j: hashFloat(
-            seed, step, agentId, stream * PROBE_SPACING + j
-        ),
+        key=lambda j: hashProbe(seed, step, agentId, stream, j),
     )
 
     return order[:min(howMany, count)]
