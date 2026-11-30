@@ -11,13 +11,17 @@ NO_GROUP = -1
 
 
 class Agent:
-    def __init__(self, x, y, state, gullibility, group, counter=0, interest=1.0):
+    def __init__(self, x, y, state, gullibility, group, counter=0, interest=1.0,
+                 agentId=0, rngSeed=0):
         self.x = x
         self.y = y
         self.state = state
         self.gullibility = gullibility
         self.group = group
         self.counter = counter
+        # Identity used by the deterministic random numbers.
+        self.agentId = agentId
+        self.rngSeed = rngSeed
 
         # Interest decides whether they pass on a rumour after accepting it.
         self.interest = interest

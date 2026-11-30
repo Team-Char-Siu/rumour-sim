@@ -3,6 +3,7 @@ import numpy as np
 from scipy.spatial import distance_matrix
 
 from agent import Agent, UNAWARE, SPREADER, CORRECTOR, STIFLER, NO_GROUP
+from rng import (hashFloat, STREAM_GROUP, STREAM_GULLIBILITY,STREAM_INTEREST, STREAM_OPENNESS, STREAM_LOYALTY)
 from movement import GROUP_CENTRES, randomPointNear, randomPointInBox, moveAgents
 
 
@@ -11,12 +12,12 @@ def makeAgents(n, seed, noGroupFraction, leash):
     if n <= 0 or not 0 <= noGroupFraction <= 1:
         raise ValueError("Invalid population or no-group fraction")
 
-    # - KEEP RANDOM DRAW ORDER UNCHANGED FOR SEEDED RUNS
+    # - The global seed stays until every np.random call is gone.
     np.random.seed(seed)
     agents = []
 
     for i in range(n):
-        if np.random.random() < noGroupFraction:
+        if hashFloat(seed, 0, i, STREAM_GROUP) < noGroupFraction:
             group = NO_GROUP
         else:
             group = i % 4
@@ -30,17 +31,21 @@ def makeAgents(n, seed, noGroupFraction, leash):
             x,
             y,
             UNAWARE,
-            np.random.random(),
+            hashFloat(seed, 0, i, STREAM_GULLIBILITY),
             group,
-            interest=np.random.random(),
+            interest=hashFloat(seed, 0, i, STREAM_INTEREST),
+            agentId=i,
+            rngSeed=seed,
         )
-        agent.openness, agent.loyalty = np.random.uniform(0, 1, 2)
+        agent.openness = hashFloat(seed, 0, i, STREAM_OPENNESS)
+        agent.loyalty = hashFloat(seed, 0, i, STREAM_LOYALTY)
 
         # - alternate route sides to avoid sending everyone the same way
         agent.routeSide = 1 if i % 2 else -1
         agents.append(agent)
 
     return agents
+
 
 
 def seedSpreaders(agents, howMany, group):
