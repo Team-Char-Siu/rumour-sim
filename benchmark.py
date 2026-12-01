@@ -3,6 +3,10 @@ import csv
 import time
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
 from main import makeSettings, buildAgents
 from simulation import runSimulation
 
@@ -55,6 +59,33 @@ def saveCsv(rows, path):
     print("saved", path)
 
 
+def plotTimes(csvPath, pngPath):
+    """Draw run time against population size from the CSV file"""
+    sizes = []
+    seconds = []
+
+    with open(csvPath, newline="") as file:
+        reader = csv.reader(file)
+        next(reader)
+
+        for row in reader:
+            sizes.append(int(row[0]))
+            seconds.append(float(row[2]))
+
+    plt.figure()
+    plt.plot(sizes, seconds, marker="o", label="Serial")
+    plt.xlabel("Number of agents")
+    plt.ylabel("Time for " + str(STEPS) + " steps (seconds)")
+    plt.title("Serial run time by population size")
+    plt.grid(True)
+    plt.legend()
+    plt.savefig(pngPath, bbox_inches="tight")
+    plt.close()
+
+    print("saved", pngPath)
+
+
 if __name__ == "__main__":
     rows = runBenchmarks()
     saveCsv(rows, Path("results/benchmark.csv"))
+    plotTimes(Path("results/benchmark.csv"), Path("results/benchmark.png"))
