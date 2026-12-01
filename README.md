@@ -77,4 +77,4 @@ is not a model-only benchmark.
 | `tests/` | Regression tests |
 
 Model rules, equations, methods, defaults and implementation record:
-[notes.md](notes.md). Attribution and source links: [references.md](references.md).
+[notes.md](docs/notes.md). Attribution and source links: [references.md](docs/references.md).
