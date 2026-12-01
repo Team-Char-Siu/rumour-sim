@@ -54,7 +54,7 @@ class Agent:
         self.beliefDecided = False
         self.avoidChance = 0.75
         self.routeSide = 1
-        self.correctionDuration = 110
+        self.correctionDuration = 50
 
     def acceptBelief(self, time):
         """Decide whether a newly convinced agent avoids the subject."""

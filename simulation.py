@@ -314,7 +314,7 @@ def stepSimulation(agents, time, settings):
     subject = agents[subjectIndex] if subjectIndex >= 0 else None
 
     # - caller settings override this fallback duration
-    correctionDuration = settings.get("correctionDuration", 110)
+    correctionDuration = settings.get("correctionDuration", 50)
     avoidChance = settings.get("avoidChance", 0.75)
 
     for agent in agents:
