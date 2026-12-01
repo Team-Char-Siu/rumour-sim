@@ -1,6 +1,6 @@
 """Serial rumour spread adapted from Le Nguyen"""
 import numpy as np
-from scipy.spatial import distance_matrix
+from scipy.spatial.distance import cdist
 
 from agent import Agent, UNAWARE, SPREADER, CORRECTOR, STIFLER, NO_GROUP
 from rng import (
@@ -191,7 +191,7 @@ def rollSpread(
     """Decide which agents hear rumour or correction"""
     step = time
     positions = getPositions(agents)
-    distances = distance_matrix(positions, positions)
+    distances = cdist(positions, positions)
 
     close = distances < contactRadius
 
