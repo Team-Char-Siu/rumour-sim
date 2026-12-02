@@ -6,3 +6,4 @@ pymunk
 pillow
 pytiled-parser
 # then run separately: pip install --no-deps arcade
+numba

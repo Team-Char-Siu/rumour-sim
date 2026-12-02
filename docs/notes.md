@@ -144,10 +144,103 @@ $$
 r_c=4\sqrt{\frac{500}{N}}.
 $$
 
+## Random numbers
+
+Every random draw depends only on where and when it happens, not on how many
+draws came before it:
+
+$$
+u = H(\text{seed},\ \text{step},\ \text{agentId},\ \text{stream})
+$$
+
+$H$ is a hash, not a generator. It takes four integers and returns a value in
+$[0,1)$. Nothing is stored between calls, so there is no state to keep in sync
+and no draw order to protect.
+
+### The mixer
+
+The mixer is SplitMix64 [5], applied once:
+
+$$
+z = \left(\text{seed} + C_1 s + C_2 a + C_3 k\right) \bmod 2^{64}
+$$
+
+$$
+z \leftarrow \left(z \oplus (z \gg 30)\right) C_4 \bmod 2^{64}
+$$
+
+$$
+z \leftarrow \left(z \oplus (z \gg 27)\right) C_5 \bmod 2^{64}
+$$
+
+$$
+u = \left(z \oplus (z \gg 31)\right) \gg 11 \times 2^{-53}
+$$
+
+where $s$ is the step, $a$ is the agent id and $k$ is the stream. The last line
+keeps the top 53 bits, which is what a float64 holds exactly, so $u$ is uniform
+on $[0,1)$ with no rounding error.
+
+Three helpers sit on top:
+
+- `hashIndex(..., count)` $= \lfloor u \cdot \text{count} \rfloor$, to choose one of $n$ things.
+- `hashUniform(..., low, high)` $= \text{low} + (\text{high} - \text{low})u$.
+- `hashPickMany(..., count, k)` chooses $k$ distinct values out of `count`: each
+  position gets its own probe hash, the pairs are sorted by value, and the first
+  $k$ are kept. Sorting replaces the usual "draw until you have $k$ different
+  ones" loop, which would need a variable number of draws.
+
+### Streams
+
+Every random quantity has its own stream number. The numbers are fixed in
+`rng.py` and never reused, so adding a new random quantity later does not change
+the values already drawn by the others:
+
+| Stream | Used for |
+|---|---|
+| 0-6 | agent setup: group, gullibility, interest, openness, loyalty, start point |
+| 7-10 | hearing the rumour, hearing the correction, rumour vs correction |
+| 11-14 | sharing, picking the sender, friendship breakup, avoidance |
+| 15-18 | walking, travelling, travel group |
+| 19-20 | wandering |
+| 21-24 | seeding spreaders and correctors, picking the subject, subject's friends |
+
+### Why this removes the order dependence
+
+The old code called `np.random`, which keeps one global stream. A draw's value
+therefore depended on how many draws had happened before it, so changing the
+order of the update loop, or running the same loop in parallel, changed the
+results even with the same seed.
+
+With $H$ there is nothing to advance. Agent 57 at step 12 always gets the same
+number, whether it is computed first, last, or in a different thread.
+
+### Result
+
+| Check | Result |
+|---|---|
+| Unit tests | 27 tests, OK (about 1 s) |
+| Same seed, two separate processes, $N=200$, 50 steps | both `[190, 5, 0, 5]` |
+| Different seed, same settings | different counts |
+| `np.random` left in the code | none |
+
+One exception is worth writing down: the first version of the mixer only used
+three constants and the two runs still agreed, but neighbouring agents showed
+correlated values, so the mixer was changed to the full SplitMix64 sequence
+above. The test that catches this compares a whole run rather than a single
+draw.
+
+### In the parallel version
+
+`rng_numba.py` reimplements the same mixer with `np.uint64` constants and
+`@njit(cache=True)`, because plain Python cannot be compiled. It is a separate
+file rather than a shared one: the serial run never imports numba, and the two
+implementations cannot drift without `tests/test_rng_numba.py` failing, which
+asserts that the compiled functions return bit-identical values to the Python
+ones.
+
 ## Problems
 
-- Current RNG is global, so draw order matters.
-- Same seed does not guarantee the same result across code versions.
 - Contact checking uses dense $N \times N$ matrices, so it is $O(N^2)$.
 - Social rules are our assumptions, not proof from the article.
 
@@ -156,7 +249,7 @@ $$
 - [x] Agents, groups, no-group agents, movement, visiting
 - [x] Rumour + correction spread, stifling
 - [x] Live window + headless mode + plots
-- [ ] Seeded RNG per (seed, step, agent)
+- [x] Seeded RNG per (seed, step, agent)
 - [ ] NumPy array version
 - [ ] Parallel version (Numba)
 - [ ] Serial vs parallel equivalence test
@@ -172,3 +265,5 @@ $$
    https://www.sciencedirect.com/science/article/abs/pii/S1364815200000293
 4. Uniform random points in a circle.  
    https://math.stackexchange.com/questions/1307287/random-uniformly-distributed-points-in-a-circle
+5. Steele, Lea, Flood, *Fast Splittable Pseudorandom Number Generators*, OOPSLA 2014.  
+   https://doi.org/10.1145/2660193.2660195
