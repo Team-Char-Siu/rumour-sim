@@ -219,7 +219,7 @@ number, whether it is computed first, last, or in a different thread.
 
 | Check | Result |
 |---|---|
-| Unit tests | 27 tests, OK (about 1 s) |
+| Tests at the RNG milestone | 27 tests, OK (about 1 s) |
 | Same seed, two separate processes, $N=200$, 50 steps | both `[190, 5, 0, 5]` |
 | Different seed, same settings | different counts |
 | `np.random` left in the code | none |
