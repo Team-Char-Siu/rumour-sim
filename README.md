@@ -9,6 +9,8 @@
 Mobile-agent rumour model. Python, NumPy, SciPy, Numba, Arcade.
 Serial and parallel versions; the parallel run gives identical results. See [Benchmarks](#benchmarks).
 
+Project repository: [Team Char Siu / rumour-sim](https://github.com/Team-Char-Siu/rumour-sim).
+
 ## Setup
 
 Requires Python 3.11 or newer.
@@ -23,6 +25,12 @@ not fully pinned; record the environment when comparing runs.
 
 `requirements.txt` also installs `numba`, which is only needed for the parallel
 version. The serial model does not import it.
+
+## Simulation Code ZIP
+
+Include the project source and tests, `requirements.txt`, `README.md`,
+`LICENSE.md`, and the `docs/` folder. The docs include the model notes,
+references, and the parallel implementation and benchmark findings.
 
 ## Team
 
