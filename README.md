@@ -6,8 +6,8 @@
   </a>
 </p>
 
-Serial mobile-agent rumour model. Python, NumPy, SciPy, Arcade.
-Parallel version: neighbour count done (Numba), decision step in progress. See [Benchmarks](#benchmarks).
+Mobile-agent rumour model. Python, NumPy, SciPy, Numba, Arcade.
+Serial and parallel versions; the parallel run gives identical results. See [Benchmarks](#benchmarks).
 
 ## Setup
 
@@ -30,7 +30,7 @@ version. The serial model does not import it.
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Linkhoge              | Project setup and repository workflow. Base model: agents, groups, rumour and correction transmission, friendship and avoidance rules. Viewer, plots and controls. Test rework. Reviewing and merging pull requests.                                                                                                                                      |
 | JlaFelica (Xinyu Jia) | Deterministic random numbers: `rng.py` and `rng_numba.py`; removal of all global `np.random` calls from `agent.py`, `simulation.py` and `movement.py`; the `--seed` option through the CLI. Rewrite of `movement.py` around the hash. Reproducibility tests and the compiled-versus-serial hash test, 27 tests in total. Design notes in `docs/notes.md`. |
-| Dyueran (Yueran Ding) | Benchmarks: `benchmark.py`, serial baseline and thread scaling results with charts in `results/`. Parallel neighbour count with Numba `prange` (`countNearby` in `simulation_parallel.py`) and its test against the serial count. Fixes: correction duration default, deprecated `distance_matrix` replaced with `cdist`. |
+| Dyueran (Yueran Ding) | Benchmarks: `benchmark.py`, serial baseline and thread scaling results with charts in `results/`. Parallel neighbour count with Numba `prange` (`countNearby` in `simulation_parallel.py`) and its test against the serial count. Parallel switch in `runSimulation`, whole-run serial-vs-parallel equivalence test and whole-run benchmark. Fixes: correction duration default, deprecated `distance_matrix` replaced with `cdist`. |
 
 ## Run
 
@@ -89,7 +89,7 @@ is not a model-only benchmark.
 | `simulation.py`         | Population setup, snapshot transmission, statistics                    |
 | `rng.py`                | Deterministic random numbers, one hash per (seed, step, agent, stream) |
 | `rng_numba.py`          | The same hash as compiled functions, for the parallel run              |
-| `simulation_parallel.py` | Parallel neighbour count with Numba `prange`                          |
+| `simulation_parallel.py` | Parallel neighbour count and decision step with Numba `prange`        |
 | `benchmark.py`          | Serial and parallel timings, CSV results and charts                    |
 | `main.py`               | CLI, defaults, live/headless entry points                              |
 | `viewer/window.py`      | Base viewer, panels and controls                                       |
@@ -106,6 +106,7 @@ Model rules, equations, methods, defaults and implementation record:
 ```powershell
 python benchmark.py          # whole serial model, about 10 minutes
 python benchmark.py count    # neighbour count: serial vs parallel, 1 to 16 threads
+python benchmark.py run      # whole run: serial vs parallel, 1 to 16 threads
 ```
 
 Timings leave out setup and plotting, use seed 42 and keep the fastest of 3
@@ -164,6 +165,42 @@ Findings:
   (Amdahl's law).
 
 ![Parallel neighbour count speed-up](results/count_speedup.png)
+
+### Whole run, serial vs parallel
+
+`runSimulation(agents, steps, settings, parallel=True)` uses the parallel
+decision step (`stepEvents`) instead of `rollSpread`; everything else in the
+step is unchanged. `tests/test_parallel_run.py` checks that a whole parallel run
+gives exactly the same counts and agents as the serial run, including a run with
+correctors.
+
+| Agents | Serial (s) | Parallel, 1 thread (s) | Parallel, fastest (s) | Absolute speed-up | Relative speed-up |
+| ------ | ---------- | ---------------------- | --------------------- | ----------------- | ----------------- |
+| 1000   | 1.32       | 0.66                   | 0.58 (2 threads)      | 2.3×              | 1.1×              |
+| 2500   | 4.69       | 2.16                   | 1.71 (2 threads)      | 2.7×              | 1.3×              |
+| 5000   | 14.99      | 6.29                   | 4.42 (2 threads)      | 3.4×              | 1.4×              |
+| 10000  | 50.13      | 20.96                  | 11.72 (4 threads)     | 4.3×              | 1.8×              |
+
+100 steps, seed 42, fastest of 3 repeats. Full results:
+`results/run_benchmark.csv`.
+
+Findings:
+
+- On 1 thread the parallel version is already 2 to 2.4 times faster than the
+  serial one, from compiled code and no N×N distance matrix.
+- Extra threads help much less than for the neighbour count alone. From the 1-
+  and 4-thread times at 10,000 agents, about 41% of the parallel run is still
+  serial (movement, timers, converting agents to arrays and back, counting
+  states), so by Amdahl's law the relative speed-up cannot pass about 2.4×.
+- 8 and 16 threads are slower than 4: each step has only a fraction of a second
+  of parallel work, so starting and joining threads costs more than it saves,
+  and threads beyond the physical cores share a core.
+- Parallelising movement and keeping agents in arrays between steps would be
+  the next improvement.
+
+![Whole run times](results/run_times.png)
+
+![Whole run speed-up](results/run_speedup.png)
 
 ## License
 

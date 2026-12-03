@@ -308,7 +308,7 @@ def rollSpread(
     return agents
 
 
-def stepSimulation(agents, time, settings):
+def stepSimulation(agents, time, settings, parallel=False):
     """Run movement timers and rumour spread for one step"""
     subjectIndex = findSubjectIndex(agents)
     subject = agents[subjectIndex] if subjectIndex >= 0 else None
@@ -364,17 +364,23 @@ def stepSimulation(agents, time, settings):
     for agent in agents:
         agent.tick()
 
-    rollSpread(
-        agents,
-        time,
-        settings["contactRadius"],
-        settings["rumourStrength"],
-        settings["correctionStrength"],
-        settings.get("minInterest", 0.5),
-        settings.get("subjectDenies", 1.0),
-        settings.get("correctionRadius"),
-        settings.get("seed", 0),
-    )
+    if parallel:
+        # - imported here so the serial model runs without numba
+        from simulation_parallel import stepEvents
+
+        stepEvents(agents, time, settings)
+    else:
+        rollSpread(
+            agents,
+            time,
+            settings["contactRadius"],
+            settings["rumourStrength"],
+            settings["correctionStrength"],
+            settings.get("minInterest", 0.5),
+            settings.get("subjectDenies", 1.0),
+            settings.get("correctionRadius"),
+            settings.get("seed", 0),
+        )
 
     # - add scheduled correctors after normal spread for this step
     if time == settings["correctionStart"]:
@@ -507,7 +513,7 @@ def transmissionStats(agents):
     }
 
 
-def runSimulation(agents, steps, settings):
+def runSimulation(agents, steps, settings, parallel=False):
     """Run model and save counts after every step"""
     counts = []
     groupCounts = []
@@ -517,7 +523,7 @@ def runSimulation(agents, steps, settings):
 
     # - record counts after each completed step
     for time in range(steps):
-        stepSimulation(agents, time, settings)
+        stepSimulation(agents, time, settings, parallel)
         counts.append(countStates(agents))
         groupCounts.append(countSpreadersByGroup(agents))
         nearCounts.append(nearSubject(agents, nearRadius))
