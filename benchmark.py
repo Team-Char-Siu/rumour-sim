@@ -1,19 +1,28 @@
-"""Time the serial model for different population sizes"""
+"""Time the serial model and the parallel neighbour count
+
+Run the whole serial model:      py benchmark.py
+Run the neighbour count only:    py benchmark.py count
+"""
 import csv
+import sys
 import time
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+from scipy.spatial.distance import cdist
 
+from agent import SPREADER, CORRECTOR
 from main import makeSettings, buildAgents
-from simulation import runSimulation
+from simulation import runSimulation, getPositions, getStates
 
 SIZES = [500, 1000, 2500, 5000, 10000]
 STEPS = 100
 REPEATS = 3
 SEED = 42
+THREADS = [1, 2, 4, 8, 16]
 
 
 def timeSerial(n, steps, seed):
@@ -85,7 +94,130 @@ def plotTimes(csvPath, pngPath):
     print("saved", pngPath)
 
 
+def serialCount(positions, states, radius):
+    """The neighbour count exactly as rollSpread does it"""
+    distances = cdist(positions, positions)
+    close = distances < radius
+    np.fill_diagonal(close, False)
+
+    spreaders = close[:, states == SPREADER].sum(axis=1)
+    correctors = close[:, states == CORRECTOR].sum(axis=1)
+    return spreaders, correctors
+
+
+def fastest(function, *arguments):
+    """Run a function REPEATS times and return the fastest time"""
+    times = []
+
+    for repeat in range(REPEATS):
+        start = time.perf_counter()
+        function(*arguments)
+        times.append(time.perf_counter() - start)
+
+    return min(times)
+
+
+def runCountBenchmarks():
+    """Time the neighbour count: serial, then parallel with more threads"""
+    import numba
+    from simulation_parallel import countNearby
+
+    rows = []
+
+    for n in SIZES:
+        settings = makeSettings(n, seed=SEED)
+        agents = buildAgents(n, SEED, settings)
+        positions = getPositions(agents)
+        states = np.array(getStates(agents))
+        radius = settings["contactRadius"]
+
+        start = time.perf_counter()
+        countNearby(positions, states, radius, radius)
+        firstCall = time.perf_counter() - start
+
+        serialTime = fastest(serialCount, positions, states, radius)
+        oneThreadTime = None
+
+        for threads in THREADS:
+            if threads > numba.config.NUMBA_NUM_THREADS:
+                break
+
+            numba.set_num_threads(threads)
+            parallelTime = fastest(countNearby, positions, states, radius, radius)
+
+            if oneThreadTime is None:
+                oneThreadTime = parallelTime
+
+            absolute = serialTime / parallelTime
+            relative = oneThreadTime / parallelTime
+            efficiency = relative / threads
+
+            print(n, "agents,", threads, "threads:", round(parallelTime, 4), "s,",
+                  "absolute", round(absolute, 1), "x, relative", round(relative, 1),
+                  "x, efficiency", round(efficiency * 100), "%")
+            rows.append([n, threads, firstCall, serialTime, parallelTime,
+                         absolute, relative, efficiency])
+
+        numba.set_num_threads(numba.config.NUMBA_NUM_THREADS)
+
+    return rows
+
+
+def saveCountCsv(rows, path):
+    """Save the neighbour count benchmark as a CSV file"""
+    path.parent.mkdir(exist_ok=True)
+
+    with open(path, "w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["agents", "threads", "first_call_seconds", "serial_seconds",
+                         "parallel_seconds", "absolute_speedup", "relative_speedup",
+                         "efficiency"])
+        writer.writerows(rows)
+
+    print("saved", path)
+
+
+def plotSpeedup(csvPath, pngPath):
+    """Draw relative speed-up against threads, one line per population size"""
+    lines = {}
+
+    with open(csvPath, newline="") as file:
+        reader = csv.reader(file)
+        next(reader)
+
+        for row in reader:
+            n = int(row[0])
+
+            if n not in lines:
+                lines[n] = ([], [])
+
+            lines[n][0].append(int(row[1]))
+            lines[n][1].append(float(row[6]))
+
+    plt.figure()
+
+    for n in lines:
+        plt.plot(lines[n][0], lines[n][1], marker="o", label=str(n) + " agents")
+
+    allThreads = lines[n][0]
+    plt.plot(allThreads, allThreads, linestyle="--", color="grey", label="Ideal")
+    plt.xlabel("Threads")
+    plt.ylabel("Relative speed-up")
+    plt.title("Parallel neighbour count: speed-up by threads")
+    plt.grid(True)
+    plt.legend()
+    plt.savefig(pngPath, bbox_inches="tight")
+    plt.close()
+
+    print("saved", pngPath)
+
+
 if __name__ == "__main__":
-    rows = runBenchmarks()
-    saveCsv(rows, Path("results/benchmark.csv"))
-    plotTimes(Path("results/benchmark.csv"), Path("results/benchmark.png"))
+    if len(sys.argv) > 1 and sys.argv[1] == "count":
+        rows = runCountBenchmarks()
+        saveCountCsv(rows, Path("results/count_benchmark.csv"))
+        plotSpeedup(Path("results/count_benchmark.csv"), Path("results/count_speedup.png"))
+    else:
+        rows = runBenchmarks()
+        saveCsv(rows, Path("results/benchmark.csv"))
+        plotTimes(Path("results/benchmark.csv"), Path("results/benchmark.png"))
