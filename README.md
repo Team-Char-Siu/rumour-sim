@@ -7,7 +7,7 @@
 </p>
 
 Serial mobile-agent rumour model. Python, NumPy, SciPy, Arcade.
-Parallel implementation and benchmarks: pending.
+Parallel version: neighbour count done (Numba), decision step in progress. See [Benchmarks](#benchmarks).
 
 ## Setup
 
@@ -30,7 +30,7 @@ version. The serial model does not import it.
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Linkhoge              | Project setup and repository workflow. Base model: agents, groups, rumour and correction transmission, friendship and avoidance rules. Viewer, plots and controls. Test rework. Reviewing and merging pull requests.                                                                                                                                      |
 | JlaFelica (Xinyu Jia) | Deterministic random numbers: `rng.py` and `rng_numba.py`; removal of all global `np.random` calls from `agent.py`, `simulation.py` and `movement.py`; the `--seed` option through the CLI. Rewrite of `movement.py` around the hash. Reproducibility tests and the compiled-versus-serial hash test, 27 tests in total. Design notes in `docs/notes.md`. |
-| (third member) | Parallel implementation and benchmarks. |
+| Dyueran (Yueran Ding) | Benchmarks: `benchmark.py`, serial baseline and thread scaling results with charts in `results/`. Parallel neighbour count with Numba `prange` (`countNearby` in `simulation_parallel.py`) and its test against the serial count. Fixes: correction duration default, deprecated `distance_matrix` replaced with `cdist`. |
 
 ## Run
 
@@ -89,6 +89,8 @@ is not a model-only benchmark.
 | `simulation.py`         | Population setup, snapshot transmission, statistics                    |
 | `rng.py`                | Deterministic random numbers, one hash per (seed, step, agent, stream) |
 | `rng_numba.py`          | The same hash as compiled functions, for the parallel run              |
+| `simulation_parallel.py` | Parallel neighbour count with Numba `prange`                          |
+| `benchmark.py`          | Serial and parallel timings, CSV results and charts                    |
 | `main.py`               | CLI, defaults, live/headless entry points                              |
 | `viewer/window.py`      | Base viewer, panels and controls                                       |
 | `viewer/friendships.py` | Friendship and avoidance overlays                                      |
@@ -98,6 +100,70 @@ is not a model-only benchmark.
 Model rules, equations, methods, defaults and implementation record:
 [notes.md](docs/notes.md). Attribution and source links:
 [references.md](docs/references.md).
+
+## Benchmarks
+
+```powershell
+python benchmark.py          # whole serial model, about 10 minutes
+python benchmark.py count    # neighbour count: serial vs parallel, 1 to 16 threads
+```
+
+Timings leave out setup and plotting, use seed 42 and keep the fastest of 3
+repeats. Results are saved in `results/` as CSV files and charts. The numbers
+below come from one Windows machine with 16 logical threads, so they will
+differ on other machines.
+
+### Serial model, 100 steps
+
+| Agents | Seconds | Seconds per step |
+| ------ | ------- | ---------------- |
+| 500    | 0.68    | 0.0067           |
+| 1000   | 1.77    | 0.0177           |
+| 2500   | 6.14    | 0.0614           |
+| 5000   | 18.98   | 0.1898           |
+| 10000  | 63.85   | 0.6385           |
+
+The run time roughly triples each time the population doubles, because every
+agent's distance to every other agent is calculated, which grows as N².
+
+![Serial run time](results/benchmark.png)
+
+### Parallel neighbour count
+
+`countNearby` counts the nearby spreaders and correctors for every agent with
+Numba `prange`, one agent per loop iteration. It does not build the N×N distance
+matrix, and each iteration only writes its own agent's counts, so there are no
+race conditions. `tests/test_parallel.py` checks the counts are identical to the
+serial ones.
+
+| Agents | 1 thread (s) | 16 threads (s) | Absolute speed-up | Relative speed-up | Efficiency |
+| ------ | ------------ | -------------- | ----------------- | ----------------- | ---------- |
+| 2500   | 0.0084       | 0.0031         | 6.3×              | 2.7×              | 17%        |
+| 5000   | 0.0337       | 0.0072         | 9.4×              | 4.7×              | 29%        |
+| 10000  | 0.1357       | 0.0307         | 10.6×             | 4.4×              | 28%        |
+
+Absolute speed-up compares with the serial NumPy count; relative speed-up
+compares with the same parallel function on 1 thread; efficiency is relative
+speed-up divided by threads. Full results: `results/count_benchmark.csv`.
+
+Findings:
+
+- On 1 thread the compiled count is already 2 to 3 times faster than the serial
+  one, because it does not build and scan the N×N matrix.
+- Parallelism pays off only with enough work per thread. Below about 1000
+  agents the count takes under a millisecond, thread overhead dominates, and the
+  timings are noisy.
+- Efficiency falls as threads increase (10,000 agents: 100% on 2 threads, 44% on
+  8, 28% on 16). Splitting and joining the work costs time, and threads beyond
+  the physical cores share a core.
+- These timings were taken at step 0, with one spreader. The serial NumPy count
+  gets faster when there are fewer spreaders, so the speed-up depends on the
+  state of the run.
+- This is the neighbour count only, not the whole run. The whole-run speed-up
+  will be lower until the decision step and movement are parallel too
+  (Amdahl's law).
+
+![Parallel neighbour count speed-up](results/count_speedup.png)
 
 ## License
 
