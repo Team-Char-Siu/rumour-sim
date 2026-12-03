@@ -241,19 +241,23 @@ ones.
 
 ## Problems
 
-- Contact checking uses dense $N \times N$ matrices, so it is $O(N^2)$.
+- Serial contact checking uses dense $N \times N$ matrices, so it is $O(N^2)$
+  in time and memory. The parallel count is still $O(N^2)$ in time but $O(N)$
+  in memory; see [parallel.md](parallel.md).
 - Social rules are our assumptions, not proof from the article.
 
 ## To do
+
 
 - [x] Agents, groups, no-group agents, movement, visiting
 - [x] Rumour + correction spread, stifling
 - [x] Live window + headless mode + plots
 - [x] Seeded RNG per (seed, step, agent)
-- [ ] NumPy array version
-- [ ] Parallel version (Numba)
-- [ ] Serial vs parallel equivalence test
-- [ ] Benchmarks (absolute time, speed-up, efficiency)
+- [x] Compiled RNG with the same values for the parallel run (`rng_numba.py`)
+- [x] Parallel version (Numba): neighbour count and decision step, see [parallel.md](parallel.md)
+- [x] Serial vs parallel equivalence test (`tests/test_parallel_run.py`)
+- [x] Benchmarks (absolute time, speed-up, efficiency), see [parallel.md](parallel.md)
+- [x] README, licence and documentation
 
 ## References
 
