@@ -99,7 +99,8 @@ is not a model-only benchmark.
 
 Model rules, equations, methods, defaults and implementation record:
 [notes.md](docs/notes.md). Attribution and source links:
-[references.md](docs/references.md).
+[references.md](docs/references.md). Parallel version and benchmarks:
+[parallel.md](docs/parallel.md).
 
 ## Benchmarks
 
@@ -204,4 +205,4 @@ Findings:
 
 ## License
 
-Released under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+Released under the GNU General Public License v3.0. See [LICENSE.md](LICENSE.md).
