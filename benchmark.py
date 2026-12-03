@@ -177,7 +177,7 @@ def saveCountCsv(rows, path):
     print("saved", path)
 
 
-def plotSpeedup(csvPath, pngPath):
+def plotSpeedup(csvPath, pngPath, title="Parallel neighbour count: speed-up by threads"):
     """Draw relative speed-up against threads, one line per population size"""
     lines = {}
 
@@ -203,7 +203,96 @@ def plotSpeedup(csvPath, pngPath):
     plt.plot(allThreads, allThreads, linestyle="--", color="grey", label="Ideal")
     plt.xlabel("Threads")
     plt.ylabel("Relative speed-up")
-    plt.title("Parallel neighbour count: speed-up by threads")
+    plt.title(title)
+    plt.grid(True)
+    plt.legend()
+    plt.savefig(pngPath, bbox_inches="tight")
+    plt.close()
+
+    print("saved", pngPath)
+
+
+def timeRun(n, steps, seed, parallel):
+    """Seconds taken by a whole run, serial or parallel, setup not counted"""
+    settings = makeSettings(n, seed=seed)
+    agents = buildAgents(n, seed, settings)
+
+    start = time.perf_counter()
+    runSimulation(agents, steps, settings, parallel)
+    end = time.perf_counter()
+
+    return end - start
+
+
+def runWholeRunBenchmarks():
+    """Time whole runs: serial, then parallel with more threads"""
+    import numba
+
+    rows = []
+
+    start = time.perf_counter()
+    timeRun(SIZES[0], 2, SEED, True)
+    firstCall = time.perf_counter() - start
+    print("first parallel run (compiling or loading the cache):", round(firstCall, 2), "s")
+
+    for n in SIZES:
+        serialTime = min(timeRun(n, STEPS, SEED, False) for repeat in range(REPEATS))
+        oneThreadTime = None
+
+        for threads in THREADS:
+            if threads > numba.config.NUMBA_NUM_THREADS:
+                break
+
+            numba.set_num_threads(threads)
+            parallelTime = min(
+                timeRun(n, STEPS, SEED, True) for repeat in range(REPEATS)
+            )
+
+            if oneThreadTime is None:
+                oneThreadTime = parallelTime
+
+            absolute = serialTime / parallelTime
+            relative = oneThreadTime / parallelTime
+            efficiency = relative / threads
+
+            print(n, "agents,", threads, "threads:", round(parallelTime, 2), "s,",
+                  "serial", round(serialTime, 2), "s, absolute", round(absolute, 1),
+                  "x, relative", round(relative, 1), "x, efficiency",
+                  round(efficiency * 100), "%")
+            rows.append([n, threads, firstCall, serialTime, parallelTime,
+                         absolute, relative, efficiency])
+
+        numba.set_num_threads(numba.config.NUMBA_NUM_THREADS)
+
+    return rows
+
+
+def plotWholeRun(csvPath, pngPath):
+    """Draw serial and parallel whole-run times against population size"""
+    sizes = []
+    serial = []
+    best = {}
+
+    with open(csvPath, newline="") as file:
+        reader = csv.reader(file)
+        next(reader)
+
+        for row in reader:
+            n = int(row[0])
+
+            if n not in best:
+                sizes.append(n)
+                serial.append(float(row[3]))
+                best[n] = float(row[4])
+
+            best[n] = min(best[n], float(row[4]))
+
+    plt.figure()
+    plt.plot(sizes, serial, marker="o", label="Serial")
+    plt.plot(sizes, [best[n] for n in sizes], marker="o", label="Parallel (fastest thread count)")
+    plt.xlabel("Number of agents")
+    plt.ylabel("Time for " + str(STEPS) + " steps (seconds)")
+    plt.title("Whole run: serial vs parallel")
     plt.grid(True)
     plt.legend()
     plt.savefig(pngPath, bbox_inches="tight")
@@ -213,7 +302,13 @@ def plotSpeedup(csvPath, pngPath):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "count":
+    if len(sys.argv) > 1 and sys.argv[1] == "run":
+        rows = runWholeRunBenchmarks()
+        saveCountCsv(rows, Path("results/run_benchmark.csv"))
+        plotWholeRun(Path("results/run_benchmark.csv"), Path("results/run_times.png"))
+        plotSpeedup(Path("results/run_benchmark.csv"), Path("results/run_speedup.png"),
+                    "Whole run: speed-up by threads")
+    elif len(sys.argv) > 1 and sys.argv[1] == "count":
         rows = runCountBenchmarks()
         saveCountCsv(rows, Path("results/count_benchmark.csv"))
         plotSpeedup(Path("results/count_benchmark.csv"), Path("results/count_speedup.png"))
