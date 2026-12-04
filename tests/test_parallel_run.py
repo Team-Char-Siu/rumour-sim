@@ -8,10 +8,12 @@ from simulation import runSimulation
 
 
 def snapshot(agents):
-    """The fields that describe where every agent is and what it believes"""
+    """The changing fields that show each agent's place and state"""
     return [
-        (a.x, a.y, a.state, a.infector, a.generation, a.corrGeneration,
-         a.counter, a.believed, a.avoiding, a.isFriend)
+        (a.x, a.y, a.state, a.infector, a.generation, a.corrSource,
+         a.corrGeneration, a.counter, a.visiting, a.stay, a.believed,
+         a.ignored, a.avoiding, a.isFriend, a.wasFriend, a.linger,
+         a.friendshipEndedAt, a.shunned, a.heardAt, a.changedAt)
         for a in agents
     ]
 

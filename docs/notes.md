@@ -254,7 +254,7 @@ ones.
 - [x] Live window + headless mode + plots
 - [x] Seeded RNG per (seed, step, agent)
 - [x] Compiled RNG with the same values for the parallel run (`rng_numba.py`)
-- [x] Parallel version (Numba): neighbour count and decision step, see [parallel.md](parallel.md)
+- [x] Parallel version (Numba): movement, timers, neighbour counts and decision step, see [parallel.md](parallel.md)
 - [x] Serial vs parallel equivalence test (`tests/test_parallel_run.py`)
 - [x] Benchmarks (absolute time, speed-up, efficiency), see [parallel.md](parallel.md)
 - [x] README, licence and documentation

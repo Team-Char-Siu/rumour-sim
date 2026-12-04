@@ -21,6 +21,25 @@ GROUP_CENTRES = [(25, 25), (75, 25), (25, 75), (75, 75)]
 GROUP_NAMES = ["A", "B", "C", "D"]
 
 
+def distance2D(changeX, changeY):
+    """return a stable distance using the same steps as the numba path."""
+    changeX = abs(changeX)
+    changeY = abs(changeY)
+
+    if changeX < changeY:
+        changeX, changeY = changeY, changeX
+    if changeX == 0:
+        return 0.0
+
+    ratio = changeY / changeX
+    return changeX * math.sqrt(1.0 + ratio * ratio)
+
+
+def distanceBetween(start, end):
+    """find the distance between two points in the box."""
+    return distance2D(start[0] - end[0], start[1] - end[1])
+
+
 def configureGroups(edge):
     """Move group centres closer to or further from edges"""
     if not 0 < edge < 50:
@@ -116,7 +135,7 @@ def moveAgent(agent, stepSize, travelChance, travelSpeed, leash, stayLength,
     centre = GROUP_CENTRES[target]
     changeX = centre[0] - agent.x
     changeY = centre[1] - agent.y
-    distance = math.hypot(changeX, changeY)
+    distance = distance2D(changeX, changeY)
 
     if distance > leash:
         # move back to group
@@ -129,7 +148,7 @@ def moveAgent(agent, stepSize, travelChance, travelSpeed, leash, stayLength,
         # keep agent inside group circle
         changeX = agent.x - centre[0]
         changeY = agent.y - centre[1]
-        distance = math.hypot(changeX, changeY)
+        distance = distance2D(changeX, changeY)
 
         if distance > leash:
             agent.x = centre[0] + changeX * leash / distance
@@ -151,10 +170,7 @@ def segmentDistance(start, end, centre):
     lengthSquared = changeX * changeX + changeY * changeY
 
     if lengthSquared == 0:
-        return math.hypot(
-            start[0] - centre[0],
-            start[1] - centre[1],
-        )
+        return distance2D(start[0] - centre[0], start[1] - centre[1])
 
     # closest point on path to centre
     progress = (
@@ -166,10 +182,7 @@ def segmentDistance(start, end, centre):
     closestX = start[0] + progress * changeX
     closestY = start[1] + progress * changeY
 
-    return math.hypot(
-        closestX - centre[0],
-        closestY - centre[1],
-    )
+    return distance2D(closestX - centre[0], closestY - centre[1])
 
 
 def safeMove(start, desired, centre, radius, side=1):
@@ -185,7 +198,7 @@ def safeMove(start, desired, centre, radius, side=1):
     safeRadius = radius + 1e-6
     changeX = start[0] - centre[0]
     changeY = start[1] - centre[1]
-    distance = math.hypot(changeX, changeY)
+    distance = distance2D(changeX, changeY)
 
     # agent too close so put just outside radius
     if distance < safeRadius:
@@ -219,7 +232,7 @@ def safeMove(start, desired, centre, radius, side=1):
     # try sideways around subject
     normalX = changeX / distance
     normalY = changeY / distance
-    moveLength = min(2, math.dist(start, desired))
+    moveLength = min(2, distanceBetween(start, desired))
 
     directions = [
         (-side * normalY, side * normalX),
@@ -306,7 +319,7 @@ def moveAgents(
 
         changeX = agent.x - centre[0]
         changeY = agent.y - centre[1]
-        distance = math.hypot(changeX, changeY)
+        distance = distance2D(changeX, changeY)
 
         # keep lingering friends close to subject
         lingerDistance = max(1, avoidRadius * 0.8)
@@ -321,7 +334,7 @@ def moveAgents(
         # avoid based on start position
         changeX = start[0] - centre[0]
         changeY = start[1] - centre[1]
-        distance = math.hypot(changeX, changeY)
+        distance = distance2D(changeX, changeY)
 
         outerRadius = avoidRadius * avoidVisualBuffer
         desired = (agent.x, agent.y)
@@ -331,9 +344,9 @@ def moveAgents(
         if target != NO_GROUP:
             groupCentre = GROUP_CENTRES[target]
             centreBlocked = (
-                math.dist(groupCentre, centre) < outerRadius + stepSize
+                distanceBetween(groupCentre, centre) < outerRadius + stepSize
             )
-            insideGroup = math.dist(start, groupCentre) <= leash
+            insideGroup = distanceBetween(start, groupCentre) <= leash
 
             if centreBlocked and insideGroup:
                 # - wander through safe space within the current group
@@ -351,10 +364,10 @@ def moveAgents(
                     ):
                         continue
 
-                    if math.dist(candidate, groupCentre) > leash:
+                    if distanceBetween(candidate, groupCentre) > leash:
                         continue
 
-                    if math.dist(candidate, centre) < outerRadius:
+                    if distanceBetween(candidate, centre) < outerRadius:
                         continue
 
                     if segmentDistance(start, candidate, centre) < avoidRadius:
