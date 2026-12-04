@@ -101,6 +101,11 @@ def parseArgs(argv=None):
     parser.add_argument("--steps", type=positiveInt, default=400)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--parallel",
+        action="store_true",
+        help="run the parallel simulation in the viewer or headless mode",
+    )
 
     parser.add_argument("--correction-strength", type=float, default=0.03)
     parser.add_argument("--group-spread", type=float, default=33)
@@ -348,7 +353,9 @@ def main(argv=None):
         Path("results").mkdir(exist_ok=True)
 
         startTime = time.perf_counter()
-        counts, groups, near = runSimulation(agents, args.steps, settings)
+        counts, groups, near = runSimulation(
+            agents, args.steps, settings, parallel=args.parallel
+        )
         stats = transmissionStats(agents)
 
         curve = Path("results/curve.png")
@@ -372,7 +379,9 @@ def main(argv=None):
         from viewer import runViewer
         from plots import plotCurve
 
-        agents, history = runViewer(build, args.steps, settings, rumour)
+        agents, history = runViewer(
+            build, args.steps, settings, rumour, parallel=args.parallel
+        )
 
         if history:
             results = Path("results")

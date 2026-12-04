@@ -79,7 +79,7 @@ floating-point rounding does not change movement or later contact decisions.
 | `tests/test_rng_numba.py` | the compiled hash returns the same values as the Python hash |
 | `tests/test_parallel_run.py` | a whole parallel run gives the same counts at every step and the same changing agent fields as the serial run, including a run with correctors; and changing the thread count gives identical results |
 
-All 36 tests pass:
+All 37 tests pass:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -91,6 +91,7 @@ python -m unittest discover -s tests -v
 python benchmark.py          # whole serial model
 python benchmark.py count    # neighbour count, serial vs parallel, 1 to 16 threads
 python benchmark.py run      # whole run, serial vs parallel, 1 to 16 threads
+python main.py "A rumour about the subject" --parallel  # live parallel viewer
 ```
 
 Method:

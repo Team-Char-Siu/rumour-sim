@@ -195,7 +195,7 @@ def describe(agents, index, p):
 class RumourWindow(arcade.Window):
     """Main Arcade viewer window"""
 
-    def __init__(self, build, steps, p, rumour):
+    def __init__(self, build, steps, p, rumour, parallel=False):
         super().__init__(
             SIM + SIDE,
             SIM,
@@ -209,6 +209,7 @@ class RumourWindow(arcade.Window):
         self.steps = steps
         self.p = p
         self.rumour = rumour
+        self.parallel = parallel
 
         self.texts = {}
         self.speedIdx = 1
@@ -368,7 +369,9 @@ class RumourWindow(arcade.Window):
 
             while self.acc >= 1 and self.t < self.steps:
                 self.acc -= 1
-                stepSimulation(self.agents, self.t, self.p)
+                stepSimulation(
+                    self.agents, self.t, self.p, parallel=self.parallel
+                )
                 self.t += 1
                 self.refreshStats()
                 self.history.append(self.counts.copy())
@@ -934,9 +937,9 @@ class RumourWindow(arcade.Window):
 
 
 
-def runViewer(build, steps, p, rumour):
+def runViewer(build, steps, p, rumour, parallel=False):
     """Run Arcade viewer"""
-    window = RumourWindow(build, steps, p, rumour)
+    window = RumourWindow(build, steps, p, rumour, parallel)
     arcade.run()
 
     return window.agents, window.history

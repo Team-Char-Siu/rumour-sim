@@ -35,12 +35,12 @@ def diamondPoints(x, y, radius):
 class FriendshipWindow(base.RumourWindow):
     """Viewer with friendships and avoidance"""
 
-    def __init__(self, build, steps, p, rumour):
+    def __init__(self, build, steps, p, rumour, parallel=False):
         base.DOT_IDLE = 3.25
         base.DOT_ACTIVE = 5.75
         base.DOT_HOP = 4.75
 
-        super().__init__(build, steps, p, rumour)
+        super().__init__(build, steps, p, rumour, parallel)
 
     def newRun(self):
         """Start new viewer run"""
@@ -182,9 +182,9 @@ class FriendshipWindow(base.RumourWindow):
         )
 
 
-def runViewer(build, steps, p, rumour):
+def runViewer(build, steps, p, rumour, parallel=False):
     """Run friendship viewer"""
-    window = FriendshipWindow(build, steps, p, rumour)
+    window = FriendshipWindow(build, steps, p, rumour, parallel)
     arcade.run()
 
     return window.agents, window.history

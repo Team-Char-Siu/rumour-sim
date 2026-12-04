@@ -38,7 +38,9 @@ version. The serial model does not import it.
 python main.py "A rumour about the subject"
 python main.py "A rumour about the subject" --n=500 --steps=400 --seed=42
 python main.py "A rumour about the subject" --seed=7
+python main.py "A rumour about the subject" --parallel
 python main.py "A rumour about the subject" --headless
+python main.py "A rumour about the subject" --headless --parallel
 python -m unittest discover -s tests -v
 ```
 
@@ -46,7 +48,9 @@ Omit the rumour argument for an input prompt. Defaults: 500 agents, 400 steps,
 seed 42. R replays the same seed. The same code, settings and numerical
 environment give the same run: the random numbers are hashed from
 (seed, step, agent, stream), so nothing depends on the order in which agents are
-updated. See [notes.md](docs/notes.md).
+updated. Add `--parallel` to use the parallel simulation in the live viewer or
+headless mode. The first parallel run may pause briefly while Numba compiles its
+functions. See [notes.md](docs/notes.md).
 
 Runs save plots in `results/` and open an album of every PNG in that folder
 when they finish. Click a thumbnail to see the full-sized graph; use the
