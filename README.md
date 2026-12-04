@@ -100,7 +100,7 @@ is not a model-only benchmark.
 Model rules, equations, methods, defaults and implementation record:
 [notes.md](docs/notes.md). Attribution and source links:
 [references.md](docs/references.md). Parallel version and benchmarks:
-[parallel.md](docs/parallel.md).
+[parallel.md](docs/parallel.md). The written report, with the model description, results and benchmarks: [final-report.pdf](docs/final-report.pdf).
 
 ## Benchmarks
 
