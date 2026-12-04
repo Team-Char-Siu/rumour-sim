@@ -158,9 +158,6 @@ Findings:
 - Efficiency falls as threads increase (10,000 agents: 100% on 2 threads, 44% on
   8, 28% on 16). Splitting and joining the work costs time, and threads beyond
   the physical cores share a core.
-- These timings were taken at step 0, with one spreader. The serial NumPy count
-  gets faster when there are fewer spreaders, so the speed-up depends on the
-  state of the run.
 - This is the neighbour count only, not the whole run. The whole-run speed-up
   will be lower until the decision step and movement are parallel too
   (Amdahl's law).
