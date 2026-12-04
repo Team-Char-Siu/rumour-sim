@@ -89,7 +89,7 @@ is not a model-only benchmark.
 | `simulation.py`         | Population setup, snapshot transmission, statistics                    |
 | `rng.py`                | Deterministic random numbers, one hash per (seed, step, agent, stream) |
 | `rng_numba.py`          | The same hash as compiled functions, for the parallel run              |
-| `simulation_parallel.py` | Parallel neighbour count and decision step with Numba `prange`        |
+| `simulation_parallel.py` | Parallel movement, timers, neighbour count and decision step with Numba `prange` |
 | `benchmark.py`          | Serial and parallel timings, CSV results and charts                    |
 | `main.py`               | CLI, defaults, live/headless entry points                              |
 | `viewer/window.py`      | Base viewer, panels and controls                                       |
@@ -119,11 +119,11 @@ differ on other machines.
 
 | Agents | Seconds | Seconds per step |
 | ------ | ------- | ---------------- |
-| 500    | 0.68    | 0.0067           |
-| 1000   | 1.77    | 0.0177           |
-| 2500   | 6.14    | 0.0614           |
-| 5000   | 18.98   | 0.1898           |
-| 10000  | 63.85   | 0.6385           |
+| 500    | 0.58    | 0.0058           |
+| 1000   | 1.38    | 0.0138           |
+| 2500   | 5.02    | 0.0502           |
+| 5000   | 14.87   | 0.1487           |
+| 10000  | 50.10   | 0.5010           |
 
 The run time roughly triples each time the population doubles, because every
 agent's distance to every other agent is calculated, which grows as N².
@@ -158,43 +158,43 @@ Findings:
 - Efficiency falls as threads increase (10,000 agents: 100% on 2 threads, 44% on
   8, 28% on 16). Splitting and joining the work costs time, and threads beyond
   the physical cores share a core.
-- This is the neighbour count only, not the whole run. The whole-run speed-up
-  will be lower until the decision step and movement are parallel too
-  (Amdahl's law).
+- This is the neighbour count only. Whole-run timings also include movement,
+  timers, decisions, and the work needed to copy data between agents and arrays.
 
 ![Parallel neighbour count speed-up](results/count_speedup.png)
 
 ### Whole run, serial vs parallel
 
-`runSimulation(agents, steps, settings, parallel=True)` uses the parallel
-decision step (`stepEvents`) instead of `rollSpread`; everything else in the
-step is unchanged. `tests/test_parallel_run.py` checks that a whole parallel run
-gives exactly the same counts and agents as the serial run, including a run with
-correctors.
+`parallel=True` runs movement, timers, contact counts and event decisions
+through Numba array loops. Large batches of event-state updates also use a
+Numba loop; small batches stay serial to avoid thread overhead. Copying state to
+and from Python `Agent` objects and collecting run statistics still happen
+serially.
+`tests/test_parallel_run.py` checks that a whole run has the same counts and
+changing agent fields as the serial run, including a run with correctors.
 
 | Agents | Serial (s) | Parallel, 1 thread (s) | Parallel, fastest (s) | Absolute speed-up | Relative speed-up |
 | ------ | ---------- | ---------------------- | --------------------- | ----------------- | ----------------- |
-| 1000   | 1.32       | 0.66                   | 0.58 (2 threads)      | 2.3×              | 1.1×              |
-| 2500   | 4.69       | 2.16                   | 1.71 (2 threads)      | 2.7×              | 1.3×              |
-| 5000   | 14.99      | 6.29                   | 4.42 (2 threads)      | 3.4×              | 1.4×              |
-| 10000  | 50.13      | 20.96                  | 11.72 (4 threads)     | 4.3×              | 1.8×              |
+| 500    | 0.58       | 0.14                   | 0.12 (4 threads)      | 5.0×              | 1.2×              |
+| 1000   | 1.38       | 0.38                   | 0.26 (4 threads)      | 5.4×              | 1.5×              |
+| 2500   | 5.02       | 1.77                   | 0.93 (4 threads)      | 5.4×              | 1.9×              |
+| 5000   | 14.87      | 6.21                   | 2.60 (16 threads)     | 5.7×              | 2.4×              |
+| 10000  | 50.10      | 22.23                  | 7.12 (16 threads)     | 7.0×              | 3.1×              |
 
 100 steps, seed 42, fastest of 3 repeats. Full results:
 `results/run_benchmark.csv`.
 
 Findings:
 
-- On 1 thread the parallel version is already 2 to 2.4 times faster than the
-  serial one, from compiled code and no N×N distance matrix.
-- Extra threads help much less than for the neighbour count alone. From the 1-
-  and 4-thread times at 10,000 agents, about 41% of the parallel run is still
-  serial (movement, timers, converting agents to arrays and back, counting
-  states), so by Amdahl's law the relative speed-up cannot pass about 2.4×.
-- 8 and 16 threads are slower than 4: each step has only a fraction of a second
-  of parallel work, so starting and joining threads costs more than it saves,
-  and threads beyond the physical cores share a core.
-- Parallelising movement and keeping agents in arrays between steps would be
-  the next improvement.
+- At 10,000 agents, the whole parallel run is 7 times faster than the serial
+  run at 16 threads, and 3.1 times faster than the same parallel code on one
+  thread.
+- The best thread count depends on population size. Two or four threads were
+  fastest for the smaller runs; 16 was fastest at 5,000 and 10,000 agents on
+  this machine.
+- Applying decisions and copying data between Python agents and NumPy arrays
+  still take serial time. Keeping the population in arrays between steps could
+  reduce that work further.
 
 ![Whole run times](results/run_times.png)
 

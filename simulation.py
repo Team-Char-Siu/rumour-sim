@@ -326,18 +326,31 @@ def stepSimulation(agents, time, settings, parallel=False):
     avoidRadius = settings.get("avoidRadius", 7)
 
     if subject is not None and subject.state == UNAWARE and avoidRadius > 0:
-        nearbyAvoiders = 0
         noticeRadiusSquared = (avoidRadius + 2) ** 2
 
-        for agent in agents:
-            if not agent.avoiding:
-                continue
+        if parallel:
+            from simulation_parallel import countNearbyAvoiders
 
-            dx = agent.x - subject.x
-            dy = agent.y - subject.y
+            positions = getPositions(agents)
+            avoiding = np.array([agent.avoiding for agent in agents])
+            nearbyAvoiders = int(
+                countNearbyAvoiders(
+                    positions, avoiding, subject.x, subject.y,
+                    noticeRadiusSquared,
+                )
+            )
+        else:
+            nearbyAvoiders = 0
 
-            if dx * dx + dy * dy < noticeRadiusSquared:
-                nearbyAvoiders += 1
+            for agent in agents:
+                if not agent.avoiding:
+                    continue
+
+                dx = agent.x - subject.x
+                dy = agent.y - subject.y
+
+                if dx * dx + dy * dy < noticeRadiusSquared:
+                    nearbyAvoiders += 1
 
         subject.shunned += nearbyAvoiders
 
@@ -347,29 +360,30 @@ def stepSimulation(agents, time, settings, parallel=False):
         if nearbyAvoiders > 0 and subject.shunned >= noticeAfter:
             subject.becomeSubjectCorrector(-1, -1, time)
 
-    moveAgents(
-        agents,
-        settings["stepSize"],
-        settings["travelChance"],
-        settings["travelSpeed"],
-        settings["leash"],
-        settings["stayLength"],
-        subject,
-        avoidRadius,
-        avoidVisualBuffer=settings.get("avoidVisualBuffer", 1.15),
-        step=time,
-    )
-
-    # - tick timers after movement and before new messages
-    for agent in agents:
-        agent.tick()
-
     if parallel:
-        # - imported here so the serial model runs without numba
-        from simulation_parallel import stepEvents
+        from simulation_parallel import moveAgentsAndTick, stepEvents
+
+        moveAgentsAndTick(agents, time, settings, subjectIndex)
 
         stepEvents(agents, time, settings)
     else:
+        moveAgents(
+            agents,
+            settings["stepSize"],
+            settings["travelChance"],
+            settings["travelSpeed"],
+            settings["leash"],
+            settings["stayLength"],
+            subject,
+            avoidRadius,
+            avoidVisualBuffer=settings.get("avoidVisualBuffer", 1.15),
+            step=time,
+        )
+
+        # - tick timers after movement and before new messages
+        for agent in agents:
+            agent.tick()
+
         rollSpread(
             agents,
             time,

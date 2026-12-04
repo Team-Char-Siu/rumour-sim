@@ -15,16 +15,12 @@ One step of the serial model (`simulation.stepSimulation`) is:
 4. rumour and correction are decided for every agent (`rollSpread`),
 5. the new states are applied, and correctors are seeded on the scheduled step.
 
-Stage 4 is where the $O(N^2)$ work is: every agent is compared with every other
-agent. Profiling the serial version at 2,500 agents put about 85% of the run
-time in the distance calculation inside `rollSpread`, so that is the stage that
-was made parallel.
-
-`runSimulation(agents, steps, settings, parallel=True)` replaces `rollSpread`
-with `simulation_parallel.stepEvents`. Everything else in the step is the same
-code, so the serial and parallel runs cannot drift apart in movement, timers or
-avoidance. The parallel module is only imported when `parallel=True`, so the
-serial model still runs without Numba installed.
+Stage 4 has the $O(N^2)$ contact check. With `parallel=True`, movement and timer
+updates also run in Numba array loops. The subject moves first because the
+other agents use its new position when avoiding it; after that, each agent can
+move independently. The serial movement code remains available as a reference.
+The parallel module is only imported when `parallel=True`, so serial runs do
+not need Numba.
 
 ## How the parallel step works
 
@@ -33,15 +29,20 @@ serial model still runs without Numba installed.
 
 | Function | Work | Parallel over |
 |---|---|---|
+| `moveAndTickArrays` | move the subject, then move other agents and tick timers | agents (`prange`) |
+| `countNearbyAvoiders` | count avoiders within the subject's notice radius | agents (`prange` reduction) |
 | `countNearby` | for each agent, count nearby spreaders and correctors | agents (`prange`) |
 | `decideEvents` | for each agent, decide hear / share / correct and pick the source | agents (`prange`) |
 | `pickSourceU64` | choose which nearby agent passed the message on | runs inside one agent's iteration |
-| `applyDecisions` | apply the state changes | serial, in index order |
-| `stepEvents` | turn the agents into arrays, call `decideEvents`, apply | serial wrapper |
+| `applyDecisionArrays` | update each agent's state after its event | agents (`prange`) |
+| `applyDecisions` | use the kernel for 128 or more events; handle smaller batches directly | serial wrapper |
+| `stepEvents` | turn the agents into arrays, decide and apply events | serial array wrapper |
 
-Numba compiles only numbers and NumPy arrays, not `Agent` objects, so each step
-copies the needed fields (positions, states, traits, generations) into arrays
-first.
+Numba compiles numbers and NumPy arrays, not `Agent` objects. Each step copies
+the fields needed by its kernels into arrays, then copies changed movement,
+timer and event fields back to the agents.
+Small event batches stay serial because starting parallel work costs more than
+updating a few agents.
 
 `countNearby` does not build the $N \times N$ distance matrix. Each iteration
 computes one distance at a time, compares it with the radius and discards it.
@@ -50,12 +51,13 @@ distances at 10,000 agents) to $O(N)$.
 
 ## Why the result is identical to the serial version
 
-Three things make the parallel step give exactly the same answer as the serial
-one, for any number of threads:
+The parallel step is checked against the serial run at one, two and the
+configured maximum number of threads:
 
 1. **Snapshot, then apply.** Every agent reads the states from the start of the
-   step. No state changes until every decision has been made, and then the
-   changes are applied in index order, as in `rollSpread`.
+   step. No state changes until every decision has been made. Each update then
+   changes only the agent that received that event, so the updates can run in
+   any order.
 2. **Each iteration writes only its own slot.** Iteration `i` writes
    `nearbySpreaders[i]`, `nearbyCorrectors[i]`, `decisions[i]`, `sources[i]` and
    `generations[i]`, and nothing else. No two threads write the same memory, so
@@ -65,19 +67,19 @@ one, for any number of threads:
    57 at step 12 gets the same number whichever thread handles it and in
    whatever order. `rng_numba.py` returns bit-identical values to `rng.py`.
 
-The distance is compared as $\sqrt{dx^2 + dy^2} < r$, as in the serial code,
-rather than $dx^2 + dy^2 < r^2$, so that rounding at the boundary cannot differ.
+Movement uses the same scaled distance calculation in both paths so minor
+floating-point rounding does not change movement or later contact decisions.
 
 ## Tests
 
 | Test file | What it checks |
 |---|---|
 | `tests/test_parallel.py` | a hand-worked 3-agent example, and that `countNearby` matches the serial count for every agent during a 300-agent run |
-| `tests/test_parallel_events.py` | one decision step matches `rollSpread` on the first step and mid-run, and two calls give the same answer |
+| `tests/test_parallel_events.py` | decision steps match `rollSpread`; a large batch of event updates matches the serial agent methods, including friendship changes |
 | `tests/test_rng_numba.py` | the compiled hash returns the same values as the Python hash |
-| `tests/test_parallel_run.py` | a whole parallel run gives the same counts at every step and the same final agents as the serial run, for a 300-agent run and a 200-agent run with correctors; and running the parallel version on 1, 2 and all threads gives identical results |
+| `tests/test_parallel_run.py` | a whole parallel run gives the same counts at every step and the same changing agent fields as the serial run, including a run with correctors; and changing the thread count gives identical results |
 
-All 35 tests pass:
+All 36 tests pass:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -114,11 +116,11 @@ Results are saved in `results/` as CSV files and charts.
 
 | Agents | 100 steps (s) |
 |---|---|
-| 500 | 0.68 |
-| 1,000 | 1.77 |
-| 2,500 | 6.14 |
-| 5,000 | 18.98 |
-| 10,000 | 63.85 |
+| 500 | 0.58 |
+| 1,000 | 1.38 |
+| 2,500 | 5.02 |
+| 5,000 | 14.87 |
+| 10,000 | 50.10 |
 
 Doubling the population roughly triples the time, because the contact check is
 $O(N^2)$ while movement and bookkeeping are $O(N)$.
@@ -135,16 +137,17 @@ $O(N^2)$ while movement and bookkeeping are $O(N)$.
 
 | Agents | Serial (s) | 1 thread (s) | Fastest parallel (s) | Absolute | Relative |
 |---|---|---|---|---|---|
-| 1,000 | 1.32 | 0.66 | 0.58 (2 threads) | 2.3× | 1.1× |
-| 2,500 | 4.69 | 2.16 | 1.71 (2 threads) | 2.7× | 1.3× |
-| 5,000 | 14.99 | 6.29 | 4.42 (2 threads) | 3.4× | 1.4× |
-| 10,000 | 50.13 | 20.96 | 11.72 (4 threads) | 4.3× | 1.8× |
+| 500 | 0.58 | 0.14 | 0.12 (4 threads) | 5.0× | 1.2× |
+| 1,000 | 1.38 | 0.38 | 0.26 (4 threads) | 5.4× | 1.5× |
+| 2,500 | 5.02 | 1.77 | 0.93 (4 threads) | 5.4× | 1.9× |
+| 5,000 | 14.87 | 6.21 | 2.60 (16 threads) | 5.7× | 2.4× |
+| 10,000 | 50.10 | 22.23 | 7.12 (16 threads) | 7.0× | 3.1× |
 
 ## Findings
 
 1. **The parallel version is faster even on one thread.** Compiled code and no
-   $N \times N$ matrix make the whole run 2 to 2.4 times faster than serial
-   before any extra threads are used.
+   $N \times N$ matrix make the whole run about 2.2 to 4 times faster than
+   serial before extra threads are used.
 
 2. **Parallelism needs enough work per thread.** Below about 1,000 agents the
    neighbour count takes under a millisecond; starting and joining threads costs
@@ -154,23 +157,19 @@ $O(N^2)$ while movement and bookkeeping are $O(N)$.
    agents: 100% on 2 threads, 73% on 4, 44% on 8, 28% on 16. Splitting and
    joining work has a cost, and threads beyond the physical cores share a core.
 
-4. **The whole run is limited by Amdahl's law.** Only the decision stage is
-   parallel. With parallel fraction $f$, the time on $p$ threads is
-   $T_p = T_1\left((1-f) + f/p\right)$. At 10,000 agents, $T_1 = 20.96$ s and
-   $T_4 = 11.72$ s give $f \approx 0.59$, so about 41% of the parallel run is
-   still serial (movement, timers, copying agents into arrays and back,
-   counting). The relative speed-up can therefore never pass about
-   $1/(1-f) \approx 2.4\times$, which matches the measured 1.8×.
+4. **The whole run benefits from more parallel work.** At 10,000 agents, 16
+   threads made the run 3.1 times faster than the same parallel code on one
+   thread. Agent-array conversion, applying events and collecting statistics
+   still run serially, so further gains will need to reduce that work too.
 
-5. **More threads can be slower.** For the whole run, 8 and 16 threads are slower
-   than 4: each step has only a fraction of a second of parallel work, and the
-   thread start-up and joining done every step outweighs the saving.
+5. **The best thread count depends on population size.** Two or four threads
+   were fastest for smaller runs; 16 threads were fastest for the 5,000- and
+   10,000-agent runs on this machine.
 
 
 ## Limitations and next steps
 
-- Movement, timers and avoidance are still serial. Parallelising movement is the
-  biggest remaining gain for the whole run.
+- Applying decisions and collecting statistics still run serially.
 - Agents are copied between objects and arrays every step. Keeping the whole
   population in NumPy arrays would remove that cost.
 - The contact check is still $O(N^2)$. A grid of cells (only checking agents in

@@ -5,13 +5,25 @@ import numpy as np
 
 from main import makeSettings, buildAgents
 from simulation import rollSpread
-from simulation_parallel import applyDecisions, decideEvents, getAgentArrays
+from simulation_parallel import (
+    DECISION_CORRECT,
+    DECISION_IGNORE,
+    DECISION_SILENT,
+    DECISION_SPREAD,
+    DECISION_SUBJECT,
+    applyDecisions,
+    decideEvents,
+    getAgentArrays,
+)
 
 
 def snapshot(agents):
-    """Every field rollSpread can change."""
+    """The fields that can change when a message reaches an agent."""
     return [
-        (a.state, a.infector, a.generation, a.corrGeneration, a.counter)
+        (a.state, a.counter, a.infector, a.generation, a.corrSource,
+         a.corrGeneration, a.changedAt, a.ignored, a.believed, a.heardAt,
+         a.isFriend, a.linger, a.friendshipEndedAt, a.avoiding,
+         a.beliefDecided)
         for a in agents
     ]
 
@@ -98,6 +110,48 @@ class DecideEventTests(unittest.TestCase):
 
         for a, b in zip(first, second):
             self.assertTrue(np.array_equal(a, b))
+
+    def test_many_updates_match_the_serial_agent_methods(self):
+        settings = makeSettings(300, seed=13)
+        serialAgents = buildAgents(300, 13, settings)
+        parallelAgents = buildAgents(300, 13, settings)
+        decisions = np.zeros(300, dtype=np.int64)
+        sources = np.full(300, -1, dtype=np.int64)
+        generations = np.zeros(300, dtype=np.int64)
+        choices = (
+            DECISION_SPREAD,
+            DECISION_SILENT,
+            DECISION_SUBJECT,
+            DECISION_IGNORE,
+            DECISION_CORRECT,
+        )
+
+        for i in range(200):
+            decisions[i] = choices[i % len(choices)]
+            sources[i] = (i + 1) % 300
+            generations[i] = i % 4
+
+            if i % 2 == 0:
+                for agents in (serialAgents, parallelAgents):
+                    agents[i].isFriend = True
+                    agents[i].linger = True
+                    agents[i].loyalty = 0.0 if i % 4 == 0 else 1.0
+
+        for i, code in enumerate(decisions):
+            if code == DECISION_SPREAD:
+                serialAgents[i].becomeSpreader(sources[i], generations[i], 20)
+            elif code == DECISION_SILENT:
+                serialAgents[i].becomeSilentBeliever(sources[i], generations[i], 20)
+            elif code == DECISION_SUBJECT:
+                serialAgents[i].becomeSubjectCorrector(sources[i], generations[i], 20)
+            elif code == DECISION_IGNORE:
+                serialAgents[i].becomeIgnorer(sources[i], generations[i], 20)
+            elif code == DECISION_CORRECT:
+                serialAgents[i].becomeCorrector(sources[i], generations[i], 20)
+
+        applyDecisions(parallelAgents, decisions, sources, generations, 20)
+
+        self.assertEqual(snapshot(parallelAgents), snapshot(serialAgents))
 
 
 if __name__ == "__main__":
