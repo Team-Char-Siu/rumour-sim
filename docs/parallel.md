@@ -75,9 +75,9 @@ rather than $dx^2 + dy^2 < r^2$, so that rounding at the boundary cannot differ.
 | `tests/test_parallel.py` | a hand-worked 3-agent example, and that `countNearby` matches the serial count for every agent during a 300-agent run |
 | `tests/test_parallel_events.py` | one decision step matches `rollSpread` on the first step and mid-run, and two calls give the same answer |
 | `tests/test_rng_numba.py` | the compiled hash returns the same values as the Python hash |
-| `tests/test_parallel_run.py` | a whole parallel run gives the same counts at every step and the same final agents as the serial run, for a 300-agent run and a 200-agent run with correctors |
+| `tests/test_parallel_run.py` | a whole parallel run gives the same counts at every step and the same final agents as the serial run, for a 300-agent run and a 200-agent run with correctors; and running the parallel version on 1, 2 and all threads gives identical results |
 
-All 34 tests pass:
+All 35 tests pass:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -166,10 +166,6 @@ $O(N^2)$ while movement and bookkeeping are $O(N)$.
    than 4: each step has only a fraction of a second of parallel work, and the
    thread start-up and joining done every step outweighs the saving.
 
-6. **The serial baseline depends on the run state.** The serial NumPy count gets
-   cheaper with fewer spreaders, while the parallel count always visits every
-   pair, so the neighbour-count speed-up measured at step 0 (one spreader) is a
-   conservative figure.
 
 ## Limitations and next steps
 

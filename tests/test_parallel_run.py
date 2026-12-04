@@ -48,6 +48,25 @@ class ParallelRunTests(unittest.TestCase):
 
         self.assertEqual(snapshot(parallelAgents), snapshot(serialAgents))
 
+    def test_thread_count_does_not_change_the_result(self):
+        import numba
+
+        settings = makeSettings(200, seed=3)
+        results = []
+
+        try:
+            for threads in (1, 2, numba.config.NUMBA_NUM_THREADS):
+                numba.set_num_threads(threads)
+                agents = buildAgents(200, 3, settings)
+                counts = runSimulation(agents, 80, settings, parallel=True)
+                results.append((counts[0], snapshot(agents)))
+        finally:
+            numba.set_num_threads(numba.config.NUMBA_NUM_THREADS)
+
+        for counts, agents in results[1:]:
+            self.assertTrue(np.array_equal(counts, results[0][0]))
+            self.assertEqual(agents, results[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()
